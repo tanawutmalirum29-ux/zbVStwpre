@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {Arena,defaultEnemy} from "../dist/arena.js";
+import {Arena,defaultEnemy,compatibleEnemy,normalizeSceneOptions,prepareSceneAssets} from "../dist/arena.js";
 import {state} from "../dist/game/scr/core/state.js";
+import {playerData} from "../dist/game/scr/systems/playerData.js";
 import {TOWER_TYPES} from "../dist/game/scr/data/towerTypes.js";
 import {ENEMY_BASE} from "../dist/game/scr/data/waveConfig.js";
 import {TOWER_DRAW_REGISTRY,SKIN_DATABASE} from "../dist/game/scr/render/towerSkins/index.js";
@@ -51,4 +52,44 @@ test("simulated death emits loot without a save or network",()=>{
 test("ranks include every stage and use increasing required EXP",()=>{
  const ranks=getPlayerRankCatalog({level:1,exp:0});assert.ok(ranks.length>20);
  for(let i=1;i<ranks.length;i++)assert.ok(ranks[i].requiredExp>ranks[i-1].requiredExp);
+});
+test("scene settings cannot select an unavailable skin, map or fabricated drop",()=>{
+ const options=normalizeSceneOptions({tower:"healer",skin:"obsidian",enemy:"ground_melee",zSkin:"removed",theme:"removed",drop:"999",wave:0,targets:99});
+ assert.equal(options.skin,"default");assert.equal(options.zSkin,"default");assert.equal(options.theme,"default");assert.equal(options.drop,"random");
+ assert.equal(options.wave,1);assert.equal(options.targets,8);
+ assert.equal(normalizeSceneOptions({tower:"normal",skin:"obsidian"}).skin,"obsidian");
+ assert.equal(compatibleEnemy("missing","missing"),false);
+});
+test("healing previews apply a supported selected skin to the healer and the allied type",()=>{
+ const a=new Arena(null);
+ assert.equal(a.paused,true,"wait for decoded scene assets before autoplay");
+ a.configure({mode:"heal",tower:"normal",skin:"Songkran"});
+ assert.equal(a.primary.type,"healer");assert.equal(playerData.skins.equipped.healer,"Songkran");assert.equal(playerData.skins.equipped.normal,"Songkran");
+ a.configure({mode:"heal",tower:"normal",skin:"obsidian"});
+ assert.equal(playerData.skins.equipped.healer,"default");assert.equal(playerData.skins.equipped.normal,"obsidian");
+});
+test("ordinary projectiles are not reported as chain lightning",()=>{
+ const a=new Arena(null);a.loop=false;
+ a.configure({mode:"tower",tower:"normal",enemy:"ground_melee"});advance(a,2);
+ assert.ok(a.stats.shots>0);assert.equal(a.stats.chain,0);
+});
+test("scene preparation waits for the selected Songkran atlases and map",async t=>{
+ const previous=globalThis.Image,requests=[],decodes=[];
+ globalThis.Image=class{set src(value){requests.push(value);}decode(){return new Promise(resolve=>decodes.push(resolve));}};
+ t.after(()=>{if(previous===undefined)delete globalThis.Image;else globalThis.Image=previous;});
+ let ready=false;
+ const preparation=prepareSceneAssets({skin:"Songkran",zSkin:"Songkran",theme:"Songkran"}).then(result=>{ready=true;return result;});
+ await Promise.resolve();assert.equal(ready,false);assert.equal(decodes.length,3);
+ assert.ok(requests.some(url=>url.endsWith("songkran-towers.webp")));
+ assert.ok(requests.some(url=>url.endsWith("songkran-zombies.webp")));
+ assert.ok(requests.some(url=>url.endsWith("battlefield-songkran.webp")));
+ decodes[0]();decodes[1]();await Promise.resolve();assert.equal(ready,false,"map must also be decoded");
+ decodes[2]();assert.equal((await preparation).theme,"Songkran");
+});
+test("failed current artwork is reported instead of silently showing legacy fallback",async t=>{
+ const previous=globalThis.Image;
+ globalThis.Image=class{decode(){return Promise.reject(new Error("missing image"));}};
+ t.after(()=>{if(previous===undefined)delete globalThis.Image;else globalThis.Image=previous;});
+ t.mock.method(console,"warn",()=>{});
+ await assert.rejects(prepareSceneAssets({skin:"default",zSkin:"default",theme:"lava"}),/โหลดภาพปัจจุบันไม่สำเร็จ/);
 });

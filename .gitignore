@@ -2,3 +2,5 @@ dist/*
 !dist/.gitkeep
 node_modules/
 .wrangler/
+
+.qa-browser/
