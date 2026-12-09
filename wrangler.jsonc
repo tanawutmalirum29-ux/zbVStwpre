@@ -13,6 +13,8 @@
       "scripts",
       "app.js",
       "arena.js",
+      "bootstrap.js",
+      "legacy.js",
       "index.html",
       "styles.css"
     ]

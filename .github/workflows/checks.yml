@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci
       # Test the exact deployment path from a clean checkout, including Wrangler custom build.
       - name: Verify plain Wrangler deploy without prebuilt assets
         env:
@@ -25,4 +27,14 @@ jobs:
           test -s dist/catalog.json
           test -s dist/index.html
           test -s dist/game/assets/art/outpost-towers.webp
-      - run: node --check app.js && node --check arena.js
+      - run: node --check bootstrap.js && node --check app.js && node --check arena.js && node --check legacy.js
+      - name: Install browser for viewport and artwork regressions
+        run: npx playwright install --with-deps chromium
+      - name: Verify individual previews fit the screen and wait for current art
+        run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-browser-checks
+          path: .qa-browser/
+          if-no-files-found: ignore

@@ -11,12 +11,68 @@ import { updateVFX, drawVFX, spawnDeathBurst, getScreenShake } from "./game/scr/
 import { updateDamagePopups, drawDamagePopups, spawnDamage } from "./game/scr/systems/damageSystem.js";
 import { updateBlood } from "./game/scr/systems/bloodSystem.js";
 import { playSFX } from "./game/scr/systems/soundSystem.js";
-import { drawMapTheme } from "./game/scr/render/mapThemes.js";
+import { MAP_THEMES, getMapTheme, loadBattlefield, drawMapTheme } from "./game/scr/render/mapThemes.js";
+import { SKIN_DATABASE, defaultTowerSkin } from "./game/scr/render/towerSkins/index.js";
+import { zombieSkinsFor } from "./game/scr/render/zombieSkins/index.js";
+import { loadTowerSprites, loadZombieSprites, drawOutpostTower, drawOutpostZombie } from "./game/scr/render/outpostSprites.js";
 
 export const MODES={tower:"ป้อมโจมตี",zombie:"ซอมบี้โจมตี",heal:"ฟื้นพลังป้อม",destroy:"ป้อมพัง / ฟื้นตัว",loot:"ซอมบี้ตาย / ดรอปของ"};
+const DEFAULT_SCENE={mode:"tower",tower:"lightning",enemy:"ground_melee",wave:1,targets:6,skin:"default",zSkin:"default",theme:"default",drop:"random",challenge:false};
+const DROP_CHOICES=new Set(["random","0","1","2","3","5","10"]);
+const towerSkin=(type,skin)=>(SKIN_DATABASE[type]||[defaultTowerSkin]).some(s=>s.id===skin)?skin:"default";
+export function normalizeSceneOptions(options={}){
+ const o={...DEFAULT_SCENE,...options};
+ if(!Object.hasOwn(TOWER_TYPES,o.tower))o.tower=DEFAULT_SCENE.tower;
+ if(!Object.hasOwn(ENEMY_BASE,o.enemy))o.enemy=DEFAULT_SCENE.enemy;
+ if(!Object.hasOwn(MODES,o.mode))o.mode=DEFAULT_SCENE.mode;
+ o.skin=towerSkin(o.tower,o.skin);
+ if(!zombieSkinsFor(o.enemy).includes(o.zSkin))o.zSkin="default";
+ if(!MAP_THEMES.includes(o.theme))o.theme="default";
+ o.wave=Math.min(1000000,Math.max(1,Math.trunc(Number(o.wave)||1)));
+ o.targets=Math.min(8,Math.max(1,Math.trunc(Number(o.targets)||1)));
+ o.drop=String(o.drop);if(!DROP_CHOICES.has(o.drop))o.drop="random";
+ o.challenge=o.challenge===true;
+ return o;
+}
+
+// The game deliberately resolves failed loads and draws its procedural fallback.
+// A current-art preview must report that failure instead of presenting old art as current.
+// Probe the public draw functions after their loaders settle; they return false when
+// the matching atlas has not decoded. No game state or visible canvas is changed here.
+const atlasProbe={canvas:{width:2,height:2},save(){},restore(){},translate(){},scale(){},rotate(){},drawImage(){}};
+const currentArtError=label=>new Error("โหลดภาพปัจจุบันไม่สำเร็จ: "+label+" · กรุณาโหลดหน้าใหม่เพื่อลองอีกครั้ง");
+export async function prepareTowerPortrait(type,skin="default"){
+ if(!Object.hasOwn(TOWER_TYPES,type)||!(SKIN_DATABASE[type]||[defaultTowerSkin]).some(item=>item.id===skin))throw new Error("ไม่พบป้อมหรือสกินที่เลือกในเกมปัจจุบัน");
+ // Obsidian is an intentional current procedural skin, not an atlas fallback.
+ if(type==="normal"&&skin==="obsidian")return {type,skin};
+ await loadTowerSprites(skin);
+ if(!drawOutpostTower(atlasProbe,{type,fireAnim:0},skin))throw currentArtError("สกินป้อม "+skin);
+ return {type,skin};
+}
+export async function prepareZombiePortrait(type,skin="default"){
+ if(!Object.hasOwn(ENEMY_BASE,type)||!zombieSkinsFor(type).includes(skin))throw new Error("ไม่พบซอมบี้หรือสกินที่เลือกในเกมปัจจุบัน");
+ await loadZombieSprites(skin);
+ if(!drawOutpostZombie(atlasProbe,{preview:true,subtype:type,moveType:ENEMY_BASE[type].type,animTime:0,aimAngle:0},type,skin))throw currentArtError("สกินซอมบี้ "+skin);
+ return {type,skin};
+}
+export async function prepareSceneAssets(options={}){
+ const o=normalizeSceneOptions(options),map=getMapTheme(o.theme);
+ const ready=[];
+ if(o.mode==="heal"){
+  ready.push(prepareTowerPortrait("healer",towerSkin("healer",o.skin)));
+  ready.push(prepareTowerPortrait(o.tower==="healer"?"normal":o.tower,o.tower==="healer"?"default":o.skin));
+ }else{
+  ready.push(prepareTowerPortrait(o.tower,o.skin),prepareZombiePortrait(o.enemy,o.zSkin));
+ }
+ await Promise.all([...ready,loadBattlefield(map)]);
+ if(!map.image)throw currentArtError("แผนที่ "+map.name);
+ return o;
+}
+
 export function compatibleEnemy(towerType,enemyType){
- const target=TOWER_TYPES[towerType]?.target;
- return target==="both"||target===ENEMY_BASE[enemyType]?.type;
+ if(!Object.hasOwn(TOWER_TYPES,towerType)||!Object.hasOwn(ENEMY_BASE,enemyType))return false;
+ const target=TOWER_TYPES[towerType].target;
+ return target==="both"||target===ENEMY_BASE[enemyType].type;
 }
 export function defaultEnemy(type){return TOWER_TYPES[type]?.target==="air"?"air_melee":"ground_melee";}
 export function newZombie(key,wave,x,y){
@@ -33,19 +89,12 @@ export function resetField(){
 export class Arena{
  constructor(canvas,{onLoot=()=>{},onEvent=()=>{}}={}){
   this.canvas=canvas;this.ctx=canvas?.getContext("2d")||null;
-  this.onLoot=onLoot;this.onEvent=onEvent;this.paused=false;this.speed=1;this.loop=true;
+  this.onLoot=onLoot;this.onEvent=onEvent;this.paused=true;this.speed=1;this.loop=true;
   playerData.settings.sound=false;playerData.settings.music=false;
   this.configure();
  }
  configure(options={}){
-  const defaults={mode:"tower",tower:"lightning",enemy:"ground_melee",wave:1,targets:6,skin:"default",zSkin:"default",theme:"default",drop:"random",challenge:false};
-  this.options={...defaults,...this.options,...options};
-  const o=this.options;
-  if(!TOWER_TYPES[o.tower])o.tower=Object.keys(TOWER_TYPES)[0];
-  if(!ENEMY_BASE[o.enemy])o.enemy=Object.keys(ENEMY_BASE)[0];
-  if(!MODES[o.mode])o.mode="tower";
-  o.wave=Math.min(1000000,Math.max(1,Math.trunc(Number(o.wave)||1)));
-  o.targets=Math.min(8,Math.max(1,Math.trunc(Number(o.targets)||1)));
+  this.options=normalizeSceneOptions({...this.options,...options});
   this.restart();
  }
  restart(){
@@ -53,6 +102,7 @@ export class Arena{
   this.time=0;this.endAt=null;this.kills=0;this.shots=0;this.maxChain=0;this.destroyed=0;this.healed=0;this.lootCount=0;
   this.lastDrawStep=0;this.lastShotKey=null;
   playerData.skins.equipped={ [o.tower]:o.skin };
+  if(o.mode==="heal")playerData.skins.equipped.healer=towerSkin("healer",o.skin);
   playerData.zombieSkin.equipped={ [o.enemy]:o.zSkin };
   playerData.mapTheme.equipped=o.theme;
   state.challengeSession=o.challenge?{id:"preview"}:null;
@@ -127,7 +177,7 @@ export class Arena{
    for(let i=list.length-1;i>=0;i--){
     const p=list[i];
     if(!p.previewCounted){p.previewCounted=true;this.shots++;
-     const n=p.strikes?.length||p.chainTargets?.length||1;
+     const n=p.strikes?.length||p.chainTargets?.length||0;
      if(n>this.maxChain){this.maxChain=n;if(n>1)this.onEvent("สายฟ้าลูกโซ่โดน "+n+" เป้าหมายในนัดเดียว");}
     }
     p.update(dt);if(p.hit)list.splice(i,1);
@@ -151,7 +201,7 @@ export class Arena{
   if(o.mode==="loot"&&this.time>12&&this.endAt===null)this.endAt=this.time+1;
   if(this.loop&&this.endAt!==null&&this.time>=this.endAt)this.restart();
   else if(this.endAt!==null&&this.time>=this.endAt)this.paused=true;
-  this.lastDrawStep=dt;
+  this.lastDrawStep+=dt;
  }
  draw(){
   if(!this.ctx)return;
