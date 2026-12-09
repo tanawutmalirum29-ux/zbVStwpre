@@ -1,0 +1,175 @@
+import { state } from "./game/scr/core/state.js";
+import { setCanvas } from "./game/scr/core/canvasRef.js";
+import { TOWER_TYPES } from "./game/scr/data/towerTypes.js";
+import { ENEMY_BASE } from "./game/scr/data/waveConfig.js";
+import { Tower, destroyTower } from "./game/scr/entities/Tower.js";
+import { Zombie, setZombieMapConfig } from "./game/scr/entities/Zombie.js";
+import { playerData } from "./game/scr/systems/playerData.js";
+import { getEnemyStats, calcRewardByWave, calcExpFromReward } from "./game/scr/systems/waveScaling.js";
+import { rollDiamondDrop } from "./game/scr/systems/dropSystem.js";
+import { updateVFX, drawVFX, spawnDeathBurst, getScreenShake } from "./game/scr/systems/vfxSystem.js";
+import { updateDamagePopups, drawDamagePopups, spawnDamage } from "./game/scr/systems/damageSystem.js";
+import { updateBlood } from "./game/scr/systems/bloodSystem.js";
+import { playSFX } from "./game/scr/systems/soundSystem.js";
+import { drawMapTheme } from "./game/scr/render/mapThemes.js";
+
+export const MODES={tower:"ป้อมโจมตี",zombie:"ซอมบี้โจมตี",heal:"ฟื้นพลังป้อม",destroy:"ป้อมพัง / ฟื้นตัว",loot:"ซอมบี้ตาย / ดรอปของ"};
+export function compatibleEnemy(towerType,enemyType){
+ const target=TOWER_TYPES[towerType]?.target;
+ return target==="both"||target===ENEMY_BASE[enemyType]?.type;
+}
+export function defaultEnemy(type){return TOWER_TYPES[type]?.target==="air"?"air_melee":"ground_melee";}
+export function newZombie(key,wave,x,y){
+ const cfg=ENEMY_BASE[key],boss=key.startsWith("boss_"),s=getEnemyStats(key,wave);
+ const z=new Zombie(cfg.type,s.hp,s.speed,s.damage,calcRewardByWave(wave,boss),boss,cfg.attackMode,s.armor,null,s.regenPercent,key);
+ z.x=x;z.y=y;return z;
+}
+export function resetField(){
+ for(const k of ["towers","zombies","bullets","zombieProjectiles"])state[k]=[];
+ state.effects={particles:[],rings:[],shake:0,blood:[],stains:[],damage:[]};
+ state.focusedZombie=null;state.challengeSession=null;
+ state.inBattle=false;state.planning=false;
+}
+export class Arena{
+ constructor(canvas,{onLoot=()=>{},onEvent=()=>{}}={}){
+  this.canvas=canvas;this.ctx=canvas?.getContext("2d")||null;
+  this.onLoot=onLoot;this.onEvent=onEvent;this.paused=false;this.speed=1;this.loop=true;
+  playerData.settings.sound=false;playerData.settings.music=false;
+  this.configure();
+ }
+ configure(options={}){
+  const defaults={mode:"tower",tower:"lightning",enemy:"ground_melee",wave:1,targets:6,skin:"default",zSkin:"default",theme:"default",drop:"random",challenge:false};
+  this.options={...defaults,...this.options,...options};
+  const o=this.options;
+  if(!TOWER_TYPES[o.tower])o.tower=Object.keys(TOWER_TYPES)[0];
+  if(!ENEMY_BASE[o.enemy])o.enemy=Object.keys(ENEMY_BASE)[0];
+  if(!MODES[o.mode])o.mode="tower";
+  o.wave=Math.min(1000000,Math.max(1,Math.trunc(Number(o.wave)||1)));
+  o.targets=Math.min(8,Math.max(1,Math.trunc(Number(o.targets)||1)));
+  this.restart();
+ }
+ restart(){
+  resetField();const o=this.options;
+  this.time=0;this.endAt=null;this.kills=0;this.shots=0;this.maxChain=0;this.destroyed=0;this.healed=0;this.lootCount=0;
+  this.lastDrawStep=0;this.lastShotKey=null;
+  playerData.skins.equipped={ [o.tower]:o.skin };
+  playerData.zombieSkin.equipped={ [o.enemy]:o.zSkin };
+  playerData.mapTheme.equipped=o.theme;
+  state.challengeSession=o.challenge?{id:"preview"}:null;
+  if(this.canvas){setCanvas(this.canvas);setZombieMapConfig(this.canvas);}
+  const addTower=(type,x,y)=>{const t=new Tower(x,y,type);state.towers.push(t);return t;};
+  const addZombie=(key,x,y)=>{const z=newZombie(key,o.wave,x,y);state.zombies.push(z);return z;};
+  if(o.mode==="tower"||o.mode==="loot"){
+   this.primary=addTower(o.tower,95,150);
+   if(this.primary.isHealer){this.onEvent("ป้อมนี้เป็นหน่วยรักษา เลือกโหมดฟื้นพลังเพื่อทดลอง");return;}
+   const pos=[[177,150],[221,95],[234,202],[285,145],[332,91],[338,207],[394,150],[388,56]];
+   const count=o.mode==="loot"?1:o.targets;
+   for(let i=0;i<count;i++){
+    const z=addZombie(o.enemy,...pos[i]);z.aimAngle=Math.PI;
+    if(o.mode==="tower"){
+     // Keep targets alive long enough to show the original firing and chain animations.
+     z.hp=z.maxHp=Math.max(z.hp,this.primary.damage*4+z.armor);
+    }else{z.hp=Math.min(z.hp,Math.max(1,this.primary.damage-z.armor));}
+   }
+   if(!compatibleEnemy(o.tower,o.enemy))this.onEvent("ประเภทเป้าหมายนี้อยู่นอกความสามารถของป้อม");
+  }else if(o.mode==="heal"){
+   this.primary=addTower("healer",235,155);
+   for(const [x,y] of [[130,125],[340,125],[155,225],[315,225]]){
+    const t=addTower(o.tower==="healer"?"normal":o.tower,x,y);t.hp=t.maxHp*.25;
+   }
+  }else{
+   this.primary=addTower(o.tower,305,150);
+   if(o.mode==="destroy"){
+    const s=getEnemyStats(o.enemy,o.wave);this.primary.hp=Math.min(this.primary.maxHp,Math.max(1,s.damage*1.8));
+   }else if(ENEMY_BASE[o.enemy].attackMode==="lightning"){
+    const extra=Math.min(2,o.targets-1);
+    for(let i=0;i<extra;i++)addTower(o.tower,365, i===0?95:205);
+   }
+   addZombie(o.enemy,105,150);
+  }
+  this.onEvent("เริ่มฉากใหม่ · "+MODES[o.mode]);
+ }
+ resolveDeaths(){
+  for(let i=state.zombies.length-1;i>=0;i--){
+   const z=state.zombies[i];if(z.hp>0&&!z.dead)continue;
+   state.zombies.splice(i,1);z.dead=true;this.kills++;
+   spawnDeathBurst(z.x,z.y,z.isBoss?"#ffb000":"#d84a4a",z.isBoss);
+   playSFX(z.isBoss?"boss":"death");
+   const choice=this.options.drop;
+   const diamonds=this.options.mode==="loot"&&choice!=="random"?Number(choice):rollDiamondDrop(z.isBoss);
+   const exp=calcExpFromReward(z.reward,z.isBoss);
+   this.lootCount+=diamonds;
+   spawnDamage(z.x,z.y-(diamonds?43:22),"+"+exp+" EXP","exp");
+   this.onLoot({x:z.x,y:z.y,money:z.reward,diamonds,exp,forced:this.options.mode==="loot"&&choice!=="random"});
+   this.onEvent("ซอมบี้ถูกกำจัด · "+z.reward+" เหรียญ / "+diamonds+" เพชร / "+exp+" EXP");
+  }
+ }
+ step(dt){
+  if(!Number.isFinite(dt)||dt<=0)return;
+  dt=Math.min(.05,dt);this.time+=dt;
+  const o=this.options;
+  const beforeHp=state.towers.map(t=>t.hp);
+  if(o.mode==="tower"||o.mode==="loot"||o.mode==="heal"){
+   if(this.primary&&(!this.primary.isHealer||o.mode==="heal"))this.primary.update(dt);
+  }else{
+   // Use real zombie movement, damage and projectile classes, without campaign APIs.
+   if(state.towers.some(t=>!t.dead&&!t.destroying&&t.hp>0)){
+    for(const z of state.zombies)if(z.hp>0)z.update(dt);
+   }else for(const z of state.zombies)z.animTime+=dt*2.5;
+  }
+  if(o.mode==="tower"||o.mode==="loot")for(const z of state.zombies){
+   z.animTime+=dt*2.5;z.electricTime=Math.max(0,z.electricTime-dt);
+   if(z.recoverSpeed){z.speedMult=Math.min(1,z.speedMult+dt*1.2);z.recoverSpeed=z.speedMult<1;z.updateSpeed();}
+   if(z.regenPercent&&z.hp>0)z.hp=Math.min(z.maxHp,z.hp+z.maxHp*z.regenPercent*dt);
+  }
+  // Track the actual projectile objects produced by the engine, not a fabricated animation.
+  for(const list of [state.bullets,state.zombieProjectiles]){
+   for(let i=list.length-1;i>=0;i--){
+    const p=list[i];
+    if(!p.previewCounted){p.previewCounted=true;this.shots++;
+     const n=p.strikes?.length||p.chainTargets?.length||1;
+     if(n>this.maxChain){this.maxChain=n;if(n>1)this.onEvent("สายฟ้าลูกโซ่โดน "+n+" เป้าหมายในนัดเดียว");}
+    }
+    p.update(dt);if(p.hit)list.splice(i,1);
+   }
+  }
+  for(let i=0;i<state.towers.length;i++){
+   const t=state.towers[i];
+   if(o.mode==="heal"&&t.hp>beforeHp[i])this.healed+=t.hp-beforeHp[i];
+   if(t.hp<=0&&!t.dead&&!t.destroying)destroyTower(t);
+   if(t.destroying&&!t.previewDestroyCounted){t.previewDestroyCounted=true;this.destroyed++;this.onEvent("ป้อมถูกทำลาย · เริ่มฟื้นตัว");}
+   if(t.destroying||t.waitingRespawn||t.respawnProgress<1||t.dead){
+    t.update(dt);if(!t.dead&&!t.destroying&&t.respawnProgress>=1){t.previewDestroyCounted=false;this.onEvent("ป้อมฟื้นคืนสภาพ");if(o.mode==="destroy")this.endAt=this.time+1;}
+   }
+  }
+  this.resolveDeaths();updateVFX(dt);updateDamagePopups(dt);
+  if((o.mode==="tower"||o.mode==="loot")&&state.zombies.length===0&&this.endAt===null)this.endAt=this.time+1.6;
+  if(o.mode==="heal"&&state.towers.every(t=>t.hp>=t.maxHp)&&this.endAt===null)this.endAt=this.time+1.6;
+  if(o.mode==="zombie"&&this.time>12&&this.endAt===null)this.endAt=this.time+1;
+  if(o.mode==="tower"&&this.time>18&&this.endAt===null)this.endAt=this.time+1;
+  if(o.mode==="destroy"&&this.time>35&&this.endAt===null)this.endAt=this.time+1;
+  if(o.mode==="loot"&&this.time>12&&this.endAt===null)this.endAt=this.time+1;
+  if(this.loop&&this.endAt!==null&&this.time>=this.endAt)this.restart();
+  else if(this.endAt!==null&&this.time>=this.endAt)this.paused=true;
+  this.lastDrawStep=dt;
+ }
+ draw(){
+  if(!this.ctx)return;
+  const ctx=this.ctx;setCanvas(this.canvas);
+  ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+  ctx.save();
+  const shake=getScreenShake();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  drawMapTheme();
+  ctx.fillStyle="#07120d55";ctx.fillRect(0,0,this.canvas.width,this.canvas.height);
+  if(this.options.mode==="tower"&&this.primary&&!this.primary.isHealer){
+   ctx.beginPath();ctx.arc(this.primary.x,this.primary.y,this.primary.aimRange,0,Math.PI*2);
+   ctx.strokeStyle="#e4e9ac88";ctx.setLineDash([5,7]);ctx.stroke();ctx.setLineDash([]);
+  }
+  updateBlood(this.paused?0:this.lastDrawStep,ctx);this.lastDrawStep=0;
+  for(const t of state.towers)t.draw(ctx);
+  for(const z of [...state.zombies].sort((a,b)=>a.y-b.y))if(z.hp>0)z.draw(ctx);
+  for(const p of [...state.bullets,...state.zombieProjectiles]){ctx.save();p.draw(ctx);ctx.restore();}
+  drawVFX(ctx);drawDamagePopups(ctx);ctx.restore();
+ }
+ get stats(){return {time:this.time,shots:this.shots,chain:this.maxChain,kills:this.kills,destroyed:this.destroyed,healed:Math.round(this.healed),diamonds:this.lootCount,towers:state.towers.length,zombies:state.zombies.length};}
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="สารานุกรมและสนามทดลอง Zombies vs Towers จากเกมจริง">
+<title>ZVT • Field Archive</title>
+<link rel="icon" href="./game/assets/art/favicon.png">
+<link rel="stylesheet" href="./game/assets/fonts/fonts.css">
+<link rel="stylesheet" href="./game/assets/icons.css">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="#top"><span class="signal"></span> ZVT / FIELD ARCHIVE</a><a href="https://github.com/tanawutmalirum29-ux/ZombiesVsTowers" target="_blank" rel="noopener">เกมต้นฉบับ ↗</a></header>
+<main id="top">
+<section class="hero"><div class="eyebrow">INDEPENDENT FIELD TEST • สารานุกรมเกม</div><h1>รู้จักทุกหน่วย<br><em>เห็นทุกการโจมตี</em></h1><p>คลังภาพ สกิน สัญลักษณ์ ยศ และสนามทดลองระบบต่อสู้จากโค้ดจริงของ Zombies vs Towers โดยไม่กระทบเซฟและทรัพยากรในเกม</p><div id="summary" class="summary">กำลังโหลดข้อมูลเกม…</div><small id="source"></small></section>
+<div id="error" hidden role="alert"></div>
+<section id="lab" aria-labelledby="labTitle">
+<div class="sectionHead"><div><span class="eyebrow">01 / LIVE SIMULATION</span><h2 id="labTitle">สนามทดลอง</h2></div><span class="live">● GAME ENGINE</span></div>
+<div class="labgrid">
+<div class="stagePanel"><div class="stageTop"><span id="scenarioTitle">ทดสอบการโจมตี</span><span id="clock">0.0 s</span></div><div class="stage"><canvas id="arena" width="480" height="300" aria-label="ภาพเคลื่อนไหวการต่อสู้จากเกม"></canvas><div id="fieldLoot" aria-hidden="true"></div></div>
+<div class="actions"><button id="pause" type="button"><i class="ico i-pause"></i> หยุด</button><button id="restart" type="button">↻ เริ่มใหม่</button><label>ความเร็ว <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select></label><label class="check"><input type="checkbox" id="loop" checked> วนซ้ำ</label><label class="check"><input type="checkbox" id="sound"> เสียง</label></div>
+<div class="metrics" id="metrics"></div></div>
+<aside class="controls"><h3>ตั้งค่าฉาก</h3><label>รูปแบบการทดลอง<select id="mode"></select></label><label>ป้อม<select id="tower"></select></label><label>สกินป้อม<select id="skin"></select></label><label>ซอมบี้<select id="enemy"></select></label><label>สกินซอมบี้<select id="zSkin"></select></label><div class="pair"><label>เวฟของซอมบี้<input id="wave" type="number" min="1" max="1000000" value="1"></label><label>จำนวนเป้า<input id="targets" type="number" min="1" max="8" value="6"></label></div><label>ธีมแผนที่<select id="theme"></select></label><label id="dropLabel">ตัวอย่างเพชรที่ดรอป<select id="drop"><option value="random">สุ่มตามโค้ดเกม</option><option>0</option><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label><label class="check"><input type="checkbox" id="challenge"> ใช้ไอคอนรางวัลท้าทาย</label><button id="apply" class="primary" type="button">เริ่มฉากที่เลือก</button><p id="scenarioNote" class="hint"></p></aside>
+</div>
+<div class="log"><div class="eyebrow">EVENT LOG / เหตุการณ์ในฉาก</div><ol id="events" aria-live="off"></ol></div>
+</section>
+<section id="archive" aria-labelledby="archiveTitle"><div class="sectionHead"><div><span class="eyebrow">02 / SOURCE CATALOG</span><h2 id="archiveTitle">คลังข้อมูลเกม</h2></div><label class="search"><span>ค้นหา</span><input id="search" type="search" placeholder="ชื่อ, รหัส, ประเภท…"></label></div><nav id="tabs" aria-label="หมวดหมู่" class="tabs"></nav><div id="catalog" class="catalog"></div></section>
+<footer><span>ZVT FIELD ARCHIVE · พรีวิวแยกจากเกมจริง</span><a href="#top">กลับด้านบน ↑</a></footer>
+</main><noscript>กรุณาเปิด JavaScript เพื่อดูพรีวิวจากเกม</noscript><script type="module" src="./app.js"></script>
+</body></html>

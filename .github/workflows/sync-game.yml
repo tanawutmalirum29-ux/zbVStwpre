@@ -1,0 +1,41 @@
+name: Sync latest public game
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch and verify current game
+        run: npm run build && npm test
+      - name: Redeploy Cloudflare on upstream updates
+        env:
+          HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+          SITE: ${{ vars.PREVIEW_URL }}
+        run: |
+          set -eu
+          if [ -z "$HOOK" ]; then
+            echo "::notice::Set CLOUDFLARE_DEPLOY_HOOK to enable automatic Cloudflare redeploys."
+            exit 0
+          fi
+          latest=$(node -p "require('./dist/catalog.json').sha")
+          if [ -n "$SITE" ]; then
+            deployed=$(curl -fsS --max-time 20 "${SITE%/}/catalog.json?check=$latest" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{console.log(JSON.parse(s).sha||"")}catch{}})' || true)
+            if [ "$latest" = "$deployed" ]; then
+              echo "Already deployed: $latest"
+              exit 0
+            fi
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "$HOOK" -o /dev/null
+          echo "Requested Cloudflare rebuild (game $latest)."
