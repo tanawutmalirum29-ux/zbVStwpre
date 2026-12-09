@@ -31,6 +31,9 @@ try{
  for(const p of ["scr/data/towerTypes.js","scr/data/waveConfig.js","scr/entities/Tower.js","scr/entities/Zombie.js","scr/entities/Bullet.js","scr/render/outpostSprites.js","assets/icons.css","assets/art/outpost-towers.webp","assets/art/outpost-zombies.webp"])await access(join(src,p));
  const staging=join(temp,"site");
  await mkdir(join(staging,"game"),{recursive:true});
+ // Preserve the tracked directory marker; never publish it as an asset.
+ await writeFile(join(staging,".gitkeep"),"");
+ await writeFile(join(staging,".assetsignore"),".gitkeep\n");
  for(const p of ["scr","assets"])await cp(join(src,p),join(staging,"game",p),{recursive:true});
  for(const p of ["index.html","app.js","arena.js","styles.css","404.html","_headers"])await cp(join(root,p),join(staging,p));
  // Discover all artwork recursively, not just a hardcoded list of existing sprites.

@@ -16,8 +16,10 @@ npm run dev
 
 ## Cloudflare Workers (Git integration)
 - Repository: **zbVStwpre**, branch **main**, root: repository root
-- Build command: `npm run build && npm test`
-- Deploy command: `npx --yes wrangler@4.171.1 deploy`
+- Build command: leave blank (Wrangler custom build fetches the game and runs tests automatically).
+- Deploy command: `npx wrangler deploy` (or `npm run deploy` for pinned Wrangler 4.172.1).
+- `wrangler.jsonc` includes `build.command`, so even the default Cloudflare deploy command builds `dist` first. A tracked empty directory marker handles Wrangler versions that validate the assets directory before running the build. Generated assets remain untracked.
+- CI executes `wrangler deploy --dry-run` from a clean checkout to catch deployment regressions before publishing.
 - Worker name: `zbvstwpre` (แยกจากเกมจริง)
 - No API/database keys needed for the preview runtime.
 

@@ -5,5 +5,16 @@
     "directory": "./dist",
     "not_found_handling": "404-page"
   },
-  "previews": {}
+  "previews": {},
+  "build": {
+    "command": "npm run build && npm test",
+    "cwd": ".",
+    "watch_dir": [
+      "scripts",
+      "app.js",
+      "arena.js",
+      "index.html",
+      "styles.css"
+    ]
+  }
 }

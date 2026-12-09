@@ -14,6 +14,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm run build
-      - run: npm test
+      # Test the exact deployment path from a clean checkout, including Wrangler custom build.
+      - name: Verify plain Wrangler deploy without prebuilt assets
+        env:
+          CI: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          test ! -f dist/catalog.json
+          npm run deploy:check
+          test -s dist/catalog.json
+          test -s dist/index.html
+          test -s dist/game/assets/art/outpost-towers.webp
       - run: node --check app.js && node --check arena.js
