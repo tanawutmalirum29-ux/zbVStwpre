@@ -27,6 +27,12 @@ jobs:
           test -s dist/catalog.json
           test -s dist/index.html
           test -s dist/game/assets/art/outpost-towers.webp
+      - name: Validate the current game main (including recently changed tower art)
+        env:
+          GAME_REF: main
+        run: |
+          npm run build
+          npm test
       - run: node --check bootstrap.js && node --check app.js && node --check arena.js && node --check legacy.js
       - name: Install browser for viewport and artwork regressions
         run: npx playwright install --with-deps chromium
