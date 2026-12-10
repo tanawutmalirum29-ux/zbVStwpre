@@ -4,8 +4,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
+import { mockUpstream, verifyCurrentArtwork } from "./browser-art.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),".."),dist=join(root,"dist");
+const catalog=JSON.parse(await readFile(join(dist,"catalog.json"),"utf8"));
 const require=createRequire(import.meta.url);
 let chromium;
 try{({chromium}=require("playwright"));}
@@ -32,6 +34,7 @@ let browser;const failures=[],samples=[],errors=[];
 try{
  browser=await chromium.launch(launch);
  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
+ await mockUpstream(page,catalog);
  page.on("pageerror",error=>errors.push(error.message));
  await page.addInitScript(()=>localStorage.setItem("tvz_player","preview-must-not-change-this-save"));
  await page.goto(base);await page.waitForFunction(()=>document.body.dataset.ready==="ready");
@@ -82,19 +85,31 @@ try{
  await page.locator("#categorySelect").selectOption("skins");await page.locator("#search").fill("obsidian");
  assert.match(await page.locator("#focusTitle").textContent(),/Obsidian/);
  assert.equal(await page.locator("#focusViewer").getAttribute("data-collection"),"active");
- await page.locator("#search").fill("");await page.locator("#categorySelect").selectOption("art");await page.locator("#search").fill("resources.png");
- assert.equal(await page.locator("#focusPosition").textContent(),"0 / 0");
- await page.locator("#collection").selectOption("legacy");assert.match(await page.locator("#focusTitle").textContent(),/resources.png/);
- assert.equal(await page.locator("#focusActions button").count(),0,"archived assets are not combat choices");
+ await page.locator("#search").fill("");await page.locator("#categorySelect").selectOption("art");
+ const archivedImage=catalog.archiveImages[0];
+ if(archivedImage){
+  await page.locator("#search").fill(archivedImage);
+  assert.equal(await page.locator("#focusPosition").textContent(),"0 / 0");
+  await page.locator("#collection").selectOption("legacy");assert.ok((await page.locator("#focusKey").textContent()).includes(archivedImage));
+  assert.equal(await page.locator("#focusActions button").count(),0,"archived assets are not combat choices");
+ }
  await page.locator("#search").fill("");await page.locator("#collection").selectOption("active");
 
- // Dynamic drop results survive resizing and page navigation.
- await page.locator("#categorySelect").selectOption("effects");await page.locator("#search").fill("ทดลองอัตราดรอป");
- await page.locator("#focusActions button").filter({hasText:"สุ่ม 10,000"}).click();
- assert.match(await page.locator("#detailPosition").textContent(),/ข้อมูล 1 \/ [2-9]/);
+ // Diamond amounts are explicitly selected visual examples. The source game
+ // no longer exposes a random client payout to simulate.
+ await page.locator("#categorySelect").selectOption("effects");await page.locator("#search").fill("บอสตาย / ตัวอย่างเพชร");
+ assert.match(await page.locator("#focusTitle").textContent(),/ตัวอย่างเพชร/);
+ assert.doesNotMatch(await page.locator("#focusActions").textContent(),/สุ่ม 10,000/);
+ assert.equal(await page.locator('#drop option[value="random"]').count(),0,"preview does not invent random diamond payouts");
  await page.setViewportSize({width:390,height:844});
- await page.waitForFunction(()=>document.querySelector("#detailPosition").textContent!=="ข้อมูล 1 / 1");
- await sample("drop-results-after-resize");
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await sample("reward-example-after-resize");
+ await page.locator("#focusActions button").filter({hasText:"เล่นเอฟเฟกต์"}).click();
+ await page.waitForFunction(()=>document.body.dataset.ready==="ready");
+ await page.locator("#loop").uncheck();await page.waitForSelector("#fieldLoot .field-pickup");
+ await page.locator("#fieldLoot").evaluate(layer=>layer.getAnimations({subtree:true}).forEach(animation=>animation.pause()));
+ assert.equal(await page.locator("#fieldLoot .crystals .currency-value").textContent(),"10","the selected reward example reaches the game's field loot renderer");
+ await sample("reward-example-in-scene");await page.screenshot({path:join(output,"reward-example.png")});
  assert.equal(await page.evaluate(()=>localStorage.getItem("tvz_player")),"preview-must-not-change-this-save");
  await page.locator("button[data-view=overview]").click();
  assert.equal(await page.locator("#focusViewer").isVisible(),false);
@@ -102,6 +117,7 @@ try{
 
  // A cold Songkran scene must remain hidden until its selected atlas is decoded.
  const slow=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:"reduce"});
+ await mockUpstream(slow,catalog);
  let release;const gate=new Promise(resolve=>release=resolve);let requested=false;
  await slow.route("**/songkran-towers.webp",async route=>{requested=true;await gate;await route.continue();});
  await slow.goto(base);await slow.waitForFunction(()=>document.body.dataset.ready==="ready");
@@ -115,6 +131,7 @@ try{
 
  // A missing current atlas is an explicit error, never a silently substituted legacy picture.
  const broken=await browser.newPage({viewport:{width:1280,height:720}});
+ await mockUpstream(broken,catalog);
  await broken.route("**/outpost-towers.webp",route=>route.abort());
  await broken.goto(base);await broken.waitForFunction(()=>document.body.dataset.ready==="error");
  assert.match(await broken.locator("#error").textContent(),/โหลดภาพปัจจุบันไม่สำเร็จ/);
@@ -123,5 +140,6 @@ try{
  await writeFile(join(output,"report.json"),JSON.stringify({samples,failures,errors},null,2));
  if(failures.length)console.log(JSON.stringify(failures,null,2));
  assert.deepEqual(failures,[],"focused pages and all controls fit the viewport without scrolling or clipped details");
+ await verifyCurrentArtwork({browser,base,output,catalog});
  console.log(`Browser checks passed: ${samples.length} layout/detail samples across ${sizes.length} screen sizes; current/fallback isolation, preserved saves, delayed art and failed art verified.`);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

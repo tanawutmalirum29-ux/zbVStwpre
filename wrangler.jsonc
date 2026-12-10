@@ -14,6 +14,8 @@
       "app.js",
       "arena.js",
       "bootstrap.js",
+      "sync-status.js",
+      "game-source.json",
       "legacy.js",
       "index.html",
       "styles.css"

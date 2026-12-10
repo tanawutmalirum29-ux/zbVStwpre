@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { access, readFile, readdir } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { TOWER_TYPES } from "../dist/game/scr/data/towerTypes.js";
 import { ENEMY_BASE } from "../dist/game/scr/data/waveConfig.js";
 import { SKIN_DATABASE } from "../dist/game/scr/render/towerSkins/index.js";
@@ -121,5 +122,46 @@ test("catalog icon names are real selectors in the current icon stylesheet", asy
   for (const name of manifest.icons) assert.match(name, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
   for (const required of ["coin", "gem", "challenge-coin", "challenge-gem", "ground", "air", "bolt", "star"]) {
     assert.ok(names.has(required), required + " is used by the preview");
+  }
+});
+
+test("all bundled game bytes and snapshot resources match the recorded source proof", async () => {
+  const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+  assert.match(manifest.buildId, /^[a-f0-9]{64}$/);
+  assert.equal(manifest.snapshotPath, `snapshots/${manifest.buildId}/`);
+  const files = await filesBelow(game);
+  assert.deepEqual(sorted(Object.keys(manifest.integrity)), sorted(files));
+  for (const path of files) {
+    const bytes = await readFile(join(game, path));
+    assert.equal(hash(bytes), manifest.integrity[path], path + " still matches recorded original bytes");
+    assert.deepEqual(await readFile(join(dist, manifest.snapshotPath, "game", path)), bytes, path + " has the same bytes in the versioned bundle");
+    if (process.env.GAME_SOURCE_DIR) assert.deepEqual(await readFile(join(process.env.GAME_SOURCE_DIR, path)), bytes, path + " was copied without edits");
+  }
+  assert.equal(hash(JSON.stringify(manifest.integrity)), manifest.integrityHash);
+  const page = await readFile(join(dist, "index.html"), "utf8");
+  for (const match of page.matchAll(/(?:href|src)=["']\.\/([^"']+)["']/g)) {
+    assert.ok(match[1].startsWith(manifest.snapshotPath), match[1] + " is locked to this deployment");
+    await access(join(dist, match[1]));
+  }
+  const versionedCatalog = JSON.parse(await readFile(join(dist, manifest.snapshotPath, "catalog.json"), "utf8"));
+  assert.equal(versionedCatalog.sha, manifest.sha);
+  assert.equal(versionedCatalog.buildId, manifest.buildId);
+  assert.equal(hash(await readFile(join(dist, manifest.snapshotPath, "game-visuals.css"))), manifest.visualStyles.sha256);
+});
+
+test("all live attack frames remain in the current collection with manifest evidence", async () => {
+  const path = "assets/art/zombie-attacks/manifest.json";
+  assert.ok(manifest.assetManifests.includes(path));
+  const attack = JSON.parse(await readFile(join(game, path), "utf8"));
+  for (const type of manifest.current.zombies) {
+    const clip = attack.clips[type];
+    assert.ok(clip, type + " has current attack art");
+    for (const [skin, variant] of Object.entries(clip.skins)) {
+      const sheet = join("art/zombie-attacks", variant.sheet);
+      const asset = manifest.assets.find(item => item.path === sheet);
+      assert.equal(asset?.status, "active", type + "/" + skin);
+      assert.ok(asset.referencedBy.includes(path));
+      assert.ok(!manifest.archiveImages.includes(sheet));
+    }
   }
 });

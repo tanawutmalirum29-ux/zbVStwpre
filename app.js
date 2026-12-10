@@ -12,20 +12,21 @@ import {playerData} from "./game/scr/systems/playerData.js";
 import {getEnemyStats} from "./game/scr/systems/waveScaling.js";
 import {generateWave} from "./game/scr/systems/waveGenerator.js";
 import {getPlayerRankCatalog} from "./game/scr/data/playerRanks.js";
-import {GACHA_POOLS,poolChance} from "./game/scr/data/gachaPools.js";
+import {GACHA_POOLS,poolChance,poolRollCost} from "./game/scr/data/gachaPools.js";
 import {EVOLVE_TREE} from "./game/scr/data/evolveTree.js";
 import {ACHIEVEMENTS} from "./game/scr/data/achievements.js";
 import {DAILY_QUEST_POOL} from "./game/scr/data/dailyQuests.js";
 import {DAILY_LOGIN_REWARDS} from "./game/scr/data/dailyRewards.js";
 import {CHALLENGES,getChallengeDefinition,generateChallengeWave} from "./game/scr/data/challenges.js";
 import {showFieldLoot} from "./game/scr/ui/fieldLoot.js";
-import {rollDiamondDrop} from "./game/scr/systems/dropSystem.js";
+import {SIMULATION_STEP} from "./game/scr/core/state.js";
+import {watchForUpdates,readRestoredView} from "./sync-status.js";
 import {playSFX,syncVolumes} from "./game/scr/systems/soundSystem.js";
 
 const $=id=>document.getElementById(id);
 const fmt=x=>Number(x).toLocaleString("th-TH",{maximumFractionDigits:2});
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-const asset=p=>"./game/assets/"+p.split("/").map(encodeURIComponent).join("/");
+const asset=p=>new URL("./game/assets/"+p.split("/").map(encodeURIComponent).join("/"),import.meta.url).href;
 const sprite=(name,attrs={})=>{const e=el("i","ico i-"+name);e.setAttribute("aria-hidden","true");for(const [k,v] of Object.entries(attrs))e.dataset[k]=v;return e;};
 const addOption=(s,value,label)=>{const o=el("option",null,label);o.value=value;s.append(o);};
 function options(id,items,selected){const s=$(id);s.replaceChildren();for(const [v,label] of items)addOption(s,v,label);if([...s.options].some(o=>o.value===selected))s.value=selected;}
@@ -35,7 +36,7 @@ const iconGuide={
  skull:["ซอมบี้ / การกำจัด","จำนวนศัตรูหรือการกำจัด"],grid:["ตาราง","ช่องวางป้อม / รายการ"],shield:["การป้องกัน","ฐานและการป้องกัน"],coin:["เหรียญ","เงินปกติสำหรับซื้อและอัปเกรด"],gem:["เพชร","ทรัพยากรพรีเมียมในเกม"],gear:["ตั้งค่า","เสียง ความเร็ว และการตั้งค่า"],play:["เล่น","เริ่มหรือเล่นต่อ"],book:["คู่มือ","ข้อมูลและวิธีเล่น"],target:["เป้าหมาย","เป้าหมายการโจมตี"],pin:["ตำแหน่ง","จุดบนแผนที่"],gift:["ของขวัญ","รางวัลและของดรอป"],arrow:["ลูกศร","ทิศทางหรือไปต่อ"],back:["ย้อนกลับ","กลับไปหน้าก่อน"],trophy:["ถ้วยรางวัล","ความสำเร็จและอันดับ"],turret:["ป้อม","หน่วยป้องกัน"],chart:["สถิติ","ข้อมูลความคืบหน้า"],timer:["เวลา / คูลดาวน์","ระยะเวลารอระหว่างการโจมตี"],plus:["เพิ่ม","เพิ่มจำนวนหรือค่า"],check:["สำเร็จ","ยืนยันหรือผ่านแล้ว"],rank:["ยศ","ขั้นยศของผู้เล่น"],home:["หน้าหลัก","กลับล็อบบี้"],pause:["หยุดชั่วคราว","พักการทดลอง"],damage:["ดาเมจ / ประชิด","ความเสียหายต่อเป้าหมาย"],range:["ระยะยิง","ระยะที่หน่วยเข้าถึง"],heart:["HP","พลังชีวิต"],ground:["ภาคพื้น","เป้าหมายหรือหน่วยพื้นดิน"],air:["อากาศ","เป้าหมายหรือหน่วยบิน"],nearest:["ใกล้ที่สุด","เลือกเป้าหมายที่อยู่ใกล้"],"low-hp":["เลือดต่ำ","เลือกเป้าหมาย HP ต่ำ"],heavy:["หนัก","ตัวถึกหรือดาเมจหนัก"],light:["เบา","ตัวเบาหรือดาเมจเบา"],skin:["สกิน","รูปลักษณ์หน่วย"],store:["ร้านค้า","ซื้อหรือสุ่ม"],ranged:["ระยะไกล","การโจมตีด้วยกระสุน"],bolt:["สายฟ้า","โจมตีด้วยไฟฟ้าและลูกโซ่"],upgrade:["อัปเกรด","เพิ่มระดับป้อม"],heal:["รักษา","ฟื้น HP ป้อม"],armor:["เกราะ","ลดความเสียหายที่ได้รับ"],boss:["บอส","ศัตรูพิเศษ"],"challenge-coin":["เหรียญท้าทาย","เงินเฉพาะโหมดท้าทาย"],"challenge-gem":["เพชรท้าทาย","เพชรเฉพาะโหมดท้าทาย"],close:["ปิด","ปิดหน้าต่าง"],star:["ดาว","ความหายากหรือขั้นยศ"],lock:["ล็อก","ยังไม่ปลดล็อก"]
 };
 const artGuide={"art/battlefield.webp":"พื้นสนามรบจริง","art/favicon.png":"ไอคอนเว็บไซต์","art/field-icons.png":"แผ่นรวมภาพไอคอนสนามรบ","art/interface.png":"แผ่นรวมไอคอนอินเทอร์เฟซ","art/zombie-movement.png":"ไอคอนเดิน/บิน แยกความเร็ว","art/outpost-towers.webp":"แผ่นรวมภาพป้อมที่เกมตัดเฟรมมาวาด","art/outpost-zombies.webp":"แผ่นรวมภาพซอมบี้","art/outpost.webp":"ภาพฐาน/ฉากล็อบบี้","art/field-radio.webp":"ภาพอุปกรณ์วิทยุ","art/power-core.webp":"ภาพแกนพลังงาน","art/supply-crate.webp":"ภาพกล่องเสบียง","art/resources.png":"ภาพทรัพยากร","art/ranks/rank-stars.png":"ภาพดาวยศ"};
-const manifest=await fetch("./catalog.json",{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error("ไม่พบ catalog.json กรุณา Build ก่อน");return r.json();});
+const manifest=await fetch(new URL("./catalog.json",import.meta.url),{cache:"no-cache"}).then(r=>{if(!r.ok)throw Error("ไม่พบ catalog.json กรุณา Build ก่อน");return r.json();});
 if(manifest.schemaVersion!==2||manifest.repository!=="tanawutmalirum29-ux/ZombiesVsTowers")throw Error("ข้อมูลพรีวิวคนละรุ่น กรุณา Build จากเกมหลักใหม่");
 const ranks=getPlayerRankCatalog({level:1,exp:0});
 for(const [key,actual] of [["towers",Object.keys(TOWER_TYPES)],["zombies",Object.keys(ENEMY_BASE)],["maps",MAP_THEMES]]){
@@ -44,6 +45,7 @@ for(const [key,actual] of [["towers",Object.keys(TOWER_TYPES)],["zombies",Object
 let view="lab",tab="towers",collection="active",entries=[],focusIndex=0,detailIndex=0,detailPages=[];
 let sceneReady=false,sceneRequest=0;
 document.body.dataset.ready="loading";
+document.body.dataset.buildId=manifest.buildId;
 for(const [n,label] of [[Object.keys(TOWER_TYPES).length,"ป้อม"],[Object.keys(ENEMY_BASE).length,"ซอมบี้"],[manifest.icons.length,"ไอคอน"],[manifest.images.length,"ภาพ"],[ranks.length,"ขั้นยศ"]]){
  const chip=el("span");chip.append(el("b",null,n),document.createTextNode(label));$("summary").append(chip);
 }
@@ -66,10 +68,11 @@ function skinOptions(reset=false){
 skinOptions(true);
 const notes={
  tower:"เป้าฝึกยืนนิ่งและเพิ่ม HP เพื่อดูการยิง · ค่าป้อมเลเวล 1",
- zombie:"ดูการเดินและโจมตี · ป้อมไม่ยิงสวน · ไม่รวมเฟสบอส",
+ zombie:"ดูการเดินและโจมตี · ป้อมไม่ยิงสวน · ใช้ท่าและจังหวะโจมตีจากเกม",
+ shield:"โล่จากเกมจริง · ป้อมฝ่ายเดียวกันไม่ยิงสวน เพื่อดูการรับดาเมจ",
  heal:"ป้อมเริ่มที่ HP 25% · ฮีลตามคูลดาวน์และจำนวนเป้าจริง",
  destroy:"ลด HP เริ่มต้นเพื่อดูป้อมพังและฟื้นตัว",
- loot:"ลด HP เป้าเพื่อดูของดรอป · ผลจำลองไม่เข้าบัญชีเกม"
+ loot:"ลด HP เป้าเพื่อดูตัวอย่างรางวัล · จำนวนเพชรเลือกเพื่อดูภาพ ไม่ใช่อัตราดรอป"
 };
 function readScene(){return {mode:$("mode").value,tower:$("tower").value,enemy:$("enemy").value,skin:$("skin").value,zSkin:$("zSkin").value,wave:$("wave").value,targets:$("targets").value,theme:$("theme").value,drop:$("drop").value,challenge:$("challenge").checked};}
 function updateNote(){
@@ -92,7 +95,7 @@ async function start(openLab=false){
   $("fieldLoot").replaceChildren();$("events").replaceChildren();
   arena.configure(scene);arena.paused=reduced;arena.loop=$("loop").checked;arena.speed=Number($("speed").value);
   for(const [key,value] of Object.entries(scene))if($(key)&&$(key).type!=="checkbox")$(key).value=value;
-  $("scenarioTitle").textContent=MODES[scene.mode]+" · "+(scene.mode==="zombie"?ENEMY_BASE[scene.enemy].name:scene.mode==="heal"?towerName("healer"):towerName(scene.tower));
+  $("scenarioTitle").textContent=MODES[scene.mode]+" · "+(scene.mode==="zombie"?ENEMY_BASE[scene.enemy].name:scene.mode==="heal"?towerName("healer"):scene.mode==="shield"?towerName("barrier_relay"):towerName(scene.tower));
   sceneReady=true;$("arena").style.visibility="visible";
   updateNote();pauseLabel();arena.draw();refreshMetrics();
   document.body.dataset.ready="ready";
@@ -103,21 +106,25 @@ async function start(openLab=false){
   document.body.dataset.ready="error";
  }
 }
-function launch(change){
+async function launch(change){
  for(const [k,v] of Object.entries(change))if($(k))$(k).value=v;
  skinOptions(false);
  if(change.skin!==undefined)$("skin").value=change.skin;
  if(change.zSkin!==undefined)$("zSkin").value=change.zSkin;
- start(true);
+ await start(true);
+ // Explicit Play actions may animate even when the initial scene respects the
+ // user's reduced-motion preference and starts paused.
+ if(sceneReady){arena.paused=false;pauseLabel();}
 }
 $("tower").addEventListener("change",()=>{
  if(TOWER_TYPES[$("tower").value].healPercent)$("mode").value="heal";
- else if($("mode").value==="heal")$("mode").value="tower";
+ else if(TOWER_TYPES[$("tower").value].shield)$("mode").value="shield";
+ else if(["heal","shield"].includes($("mode").value))$("mode").value="tower";
  if(!compatibleEnemy($("tower").value,$("enemy").value))$("enemy").value=defaultEnemy($("tower").value);
  skinOptions(true);updateNote();
 });
 $("enemy").addEventListener("change",()=>{skinOptions(true);updateNote();});
-$("mode").addEventListener("change",()=>{if(TOWER_TYPES[$("tower").value].healPercent&&["tower","loot"].includes($("mode").value))$("mode").value="heal";updateNote();});
+$("mode").addEventListener("change",()=>{if(TOWER_TYPES[$("tower").value].healPercent&&["tower","loot"].includes($("mode").value))$("mode").value="heal";if(TOWER_TYPES[$("tower").value].shield&&["tower","loot"].includes($("mode").value))$("mode").value="shield";updateNote();});
 $("apply").addEventListener("click",()=>start());
 $("restart").addEventListener("click",()=>start());
 $("pause").addEventListener("click",()=>{if(!sceneReady)return;arena.paused=!arena.paused;if(!arena.paused&&arena.endAt!==null&&arena.time>=arena.endAt)arena.restart();pauseLabel();});
@@ -126,12 +133,12 @@ $("loop").addEventListener("change",()=>arena.loop=$("loop").checked);
 $("sound").addEventListener("change",()=>{playerData.settings.sound=$("sound").checked;syncVolumes();if($("sound").checked)playSFX("button");});
 const metricDefs=[["shots","นัด / กระสุน"],["chain","เป้าสูงสุดต่อสายฟ้า"],["kills","ซอมบี้ตาย"],["destroyed","ป้อมพัง"],["healed","HP ที่ฟื้น"],["diamonds","เพชรจำลอง"],["towers","ป้อมในฉาก"],["zombies","ซอมบี้เหลือ"]];
 const metricNodes={};for(const [k,label] of metricDefs){const node=el("div","metric"),n=el("b",null,"0");node.append(n,el("span",null,label));$("metrics").append(node);metricNodes[k]=n;}
-function refreshMetrics(){const s=arena.stats;$("clock").textContent=s.time.toFixed(1)+" s";for(const [k] of metricDefs)metricNodes[k].textContent=fmt(s[k]);}
+function refreshMetrics(){const s=arena.stats;const support=TOWER_TYPES[arena.options.tower];metricNodes.shots.textContent=fmt(support.pulse?s.pulses:s.shots);metricNodes.shots.nextSibling.textContent=support.pulse?"พัลส์จากป้อม":"นัด / กระสุน";metricNodes.diamonds.nextSibling.textContent=arena.options.mode==="shield"?"โล่สูงสุดที่กาง":"เพชรตัวอย่าง";s.shots=support.pulse?s.pulses:s.shots;s.diamonds=arena.options.mode==="shield"?s.shielded:s.diamonds;$("clock").textContent=s.time.toFixed(1)+" s";for(const [k] of metricDefs)metricNodes[k].textContent=fmt(s[k]);}
 updateNote();
-let last=performance.now(),lastHud=0,wasPaused=arena.paused;
+let last=performance.now(),lastHud=0,wasPaused=arena.paused,simulationTime=0;
 function frame(now){
  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
- if(view==="lab"&&sceneReady&&!document.hidden&&!arena.paused){const total=dt*arena.speed;const sub=Math.max(1,Math.ceil(total/.025));for(let i=0;i<sub;i++)arena.step(total/sub);arena.draw();}
+ if(view==="lab"&&sceneReady&&!document.hidden&&!arena.paused){simulationTime+=dt*arena.speed;while(simulationTime+1e-9>=SIMULATION_STEP){arena.step(SIMULATION_STEP);simulationTime=Math.max(0,simulationTime-SIMULATION_STEP);}arena.draw();}else simulationTime=0;
  if(now-lastHud>120){refreshMetrics();if(wasPaused!==arena.paused){wasPaused=arena.paused;pauseLabel();}lastHud=now;}
  requestAnimationFrame(frame);
 }
@@ -160,12 +167,14 @@ function previewCanvas(container,draw,ready=Promise.resolve()){
  void cv.previewDraw();return cv;
 }
 function towerPortrait(c,type,skin="default"){
+ c.dataset.unit="tower";c.dataset.type=type;c.dataset.skin=skin;
  previewCanvas(portrait(c),(cv,ctx)=>{
   const t=new Tower(0,0,type);ctx.clearRect(0,0,cv.width,cv.height);ctx.save();
   ctx.translate(cv.width/2,cv.height/2);const scale=Math.min(cv.width/84,cv.height/58);ctx.scale(scale,scale);drawTowerUnit(ctx,t,-.3,skin);ctx.restore();
  },readyPortrait({tower:type,skin}));
 }
 function zombiePortrait(c,type,skin="default"){
+ c.dataset.unit="zombie";c.dataset.type=type;c.dataset.skin=skin;
  previewCanvas(portrait(c),(cv,ctx)=>{
   const cfg=ENEMY_BASE[type],draw=getZombieSkinDrawFn(skin,type);ctx.clearRect(0,0,cv.width,cv.height);
   draw?.(ctx,{preview:true,subtype:type,isBoss:type.startsWith("boss_"),x:cv.width/2,y:cv.height/2,moveType:cfg.type,attackMode:cfg.attackMode,hp:1,maxHp:1,electricTime:0,aimAngle:Math.PI,animTime:Math.PI/2});
@@ -199,8 +208,8 @@ function render(){
   for(const [key,cfg] of Object.entries(TOWER_TYPES)){
    const [role,desc]=roleInfo(key);if(!searchMatch(key,towerName(key),role,desc,targetLabel[cfg.target]))continue;
    const c=card(towerName(key),key);towerPortrait(c,key);info(c,role+" · "+desc);
-   stats(c,[["เป้าหมาย",targetLabel[cfg.target]||cfg.target,"target"],["ดาเมจ",cfg.damage,"damage"],["คูลดาวน์ (วิ)",cfg.cooldown,"timer"],["ระยะ",cfg.range,"range"],["HP",cfg.hp,"heart"],[cfg.diamondCost?"ราคาเพชร":"ราคาเหรียญ",cfg.diamondCost||cfg.cost,cfg.diamondCost?"gem":"coin"],["เลเวลสูงสุด",cfg.maxLevel||MAX_TOWER_LEVEL,"upgrade"],["เป้าหมายสายฟ้าสูงสุด",cfg.chainCount?cfg.chainCount+1:null,"bolt"],["ระยะลูกโซ่",cfg.chainRange,"range"],["ดาเมจต่อโซ่",cfg.chainDecay!=null?fmt(cfg.chainDecay*100)+"%":null],["รักษาต่อครั้ง",cfg.healPercent?fmt(cfg.healPercent*100)+"%":null,"heal"],["จำนวนป้อมที่รักษา",cfg.healCount],["ชะลอเหลือ",cfg.slowFactor?fmt(cfg.slowFactor*100)+"%":null],["เจาะเกราะเต็ม",cfg.armorPierce?"ใช่":null,"armor"],["โบนัสปิดงาน",cfg.executeBonus?fmt(cfg.executeBonus*100)+"%":null]]);
-   action(c,"▶ ทดลอง "+(cfg.healPercent?"รักษา":"โจมตี"),()=>launch({mode:cfg.healPercent?"heal":"tower",tower:key,enemy:defaultEnemy(key),skin:"default",zSkin:"default",wave:1,targets:cfg.chainCount?8:3}));
+   stats(c,[["เป้าหมาย",targetLabel[cfg.target]||cfg.target,"target"],["ดาเมจ",cfg.damage,"damage"],["คูลดาวน์ (วิ)",cfg.cooldown,"timer"],["ระยะ",cfg.range,"range"],["HP",cfg.hp,"heart"],["ราคาเหรียญพื้นฐาน",cfg.cost>0?cfg.cost:null,"coin"],["เลเวลสูงสุด",cfg.maxLevel||MAX_TOWER_LEVEL,"upgrade"],["เป้าหมายสายฟ้าสูงสุด",cfg.chainCount?cfg.chainCount+1:null,"bolt"],["ระยะลูกโซ่",cfg.chainRange,"range"],["ดาเมจต่อโซ่",cfg.chainDecay!=null?fmt(cfg.chainDecay*100)+"%":null],["รักษาต่อครั้ง",cfg.healPercent?fmt(cfg.healPercent*100)+"%":null,"heal"],["จำนวนป้อมที่รักษา",cfg.healCount],["เป้าพัลส์ต่อครั้ง",cfg.pulse?.count],["เวลาชะลอ (วิ)",cfg.pulse?.duration],["ชะลอพัลส์",cfg.pulse?fmt(cfg.pulse.slow*100)+"%":null],["ป้อมที่รับโล่",cfg.shield?.count],["โล่สูงสุดต่อป้อม",cfg.shield?.cap],["สัดส่วน HP ที่กางโล่",cfg.shield?fmt(cfg.shield.hpFraction*100)+"%":null],["เวลาโล่ (วิ)",cfg.shield?.duration],["ชะลอเหลือ",cfg.slowFactor?fmt(cfg.slowFactor*100)+"%":null],["เจาะเกราะเต็ม",cfg.armorPierce?"ใช่":null,"armor"],["โบนัสปิดงาน",cfg.executeBonus?fmt(cfg.executeBonus*100)+"%":null]]);
+   action(c,"▶ ทดลอง "+(cfg.healPercent?"รักษา":cfg.shield?"กางโล่":"โจมตี"),()=>launch({mode:cfg.healPercent?"heal":cfg.shield?"shield":"tower",tower:key,enemy:defaultEnemy(key),skin:"default",zSkin:"default",wave:1,targets:cfg.chainCount?8:3}));
    action(c,"ทดลองป้อมพัง",()=>launch({mode:"destroy",tower:key,enemy:"ground_melee",wave:1}));append(c);
   }
  }else if(tab==="zombies"){
@@ -210,12 +219,12 @@ function render(){
    const s=getEnemyStats(key,cfg.unlockWave);
    stats(c,[["เริ่มพบเวฟ",cfg.unlockWave],["HP เมื่อเริ่มพบ",s.hp,"heart"],["ดาเมจ",s.damage,"damage"],["ความเร็ว",s.speed],["เกราะ",s.armor,"armor"],["ฟื้น HP/วินาที",s.regenPercent?fmt(s.regenPercent*100)+"%":null,"heal"]]);
    action(c,"▶ ทดลองซอมบี้โจมตี",()=>launch({mode:"zombie",enemy:key,zSkin:"default",wave:cfg.unlockWave,targets:3}));
-   action(c,"▶ ทดลองดรอปของ",()=>launch({mode:"loot",tower:cfg.type==="air"?"diamond_cannon":"normal",enemy:key,wave:cfg.unlockWave,drop:"random",zSkin:"default"}));append(c);
+   action(c,"▶ ทดลองดรอปของ",()=>launch({mode:"loot",tower:cfg.type==="air"?"diamond_cannon":"normal",enemy:key,wave:cfg.unlockWave,drop:"0",zSkin:"default"}));append(c);
   }
  }else if(tab==="skins"){
   for(const key of Object.keys(TOWER_TYPES))for(const s of towerSkins(key)){
    if(!searchMatch(key,towerName(key),s.name,s.id))continue;
-   const c=card(towerName(key)+" · "+s.name,key+" / "+s.id);towerPortrait(c,key,s.id);action(c,"▶ ทดลองสกิน",()=>launch({mode:TOWER_TYPES[key].healPercent?"heal":"tower",tower:key,skin:s.id,enemy:defaultEnemy(key),zSkin:"default"}));append(c);
+   const c=card(towerName(key)+" · "+s.name,key+" / "+s.id);towerPortrait(c,key,s.id);action(c,"▶ ทดลองสกิน",()=>launch({mode:TOWER_TYPES[key].healPercent?"heal":TOWER_TYPES[key].shield?"shield":"tower",tower:key,skin:s.id,enemy:defaultEnemy(key),zSkin:"default"}));append(c);
   }
   for(const key of Object.keys(ENEMY_BASE))for(const skin of zombieSkinsFor(key)){
    if(!searchMatch(key,ENEMY_BASE[key].name,skin))continue;
@@ -227,16 +236,15 @@ function render(){
    ["สายฟ้าลูกโซ่ป้อม","สายฟ้าต่อจากเป้าแรกไปหลายตัวและดาเมจลดลงตาม chainDecay","bolt",{mode:"tower",tower:"lightning",enemy:"ground_melee",targets:8,wave:1}],
    ["สายฟ้าซอมบี้","ZombieLightning ส่งสายฟ้าไปยังป้อมใกล้กัน","bolt",{mode:"zombie",enemy:"ground_lightning",tower:"sentinel",targets:3,wave:70}],
    ["ชะลอศัตรู","Cryo ใช้ slowFactor จริงเมื่อกระสุนโดน","timer",{mode:"tower",tower:"cryo",enemy:"ground_melee",targets:3,wave:1}],
+   ["พัลส์ชะลอ","ใช้ค่าพัลส์และสีจากเกมหลัก","timer",{mode:"tower",tower:"pulse_relay",targets:6}],
+   ["โล่ป้องกัน","กางโล่และรับดาเมจด้วยระบบ Barrier Relay","shield",{mode:"shield",tower:"barrier_relay",enemy:"ground_melee",wave:1}],
    ["รักษาหลายป้อม","เส้นฮีลและตัวเลข HP จาก Healer","heal",{mode:"heal",tower:"healer"}],
    ["ป้อมแตกและฟื้นตัว","การสั่น ชิ้นส่วน วงแสง และฟื้นคืนสภาพตาม Tower.update","turret",{mode:"destroy",tower:"normal",enemy:"ground_melee",wave:1}],
-   ["กำจัดซอมบี้ / EXP / เหรียญ / เพชร","เอฟเฟกต์ตายจากเกมและการแสดงดรอปจริงในฉากทดลอง","gift",{mode:"loot",tower:"normal",enemy:"ground_melee",wave:1,drop:"random"}],
-   ["เอฟเฟกต์บอสและเพชรหายาก","บอสตาย ดรอปตัวอย่าง 10 เพชร (บังคับผลเพื่อดูภาพ)","boss",{mode:"loot",tower:"diamond_cannon",enemy:"boss_ground",wave:10,drop:"10"}]
+   ["กำจัดซอมบี้ / EXP / เหรียญ","ตัวอย่างรางวัลและเอฟเฟกต์ตายจากเกม","gift",{mode:"loot",tower:"normal",enemy:"ground_melee",wave:1,drop:"0"}],
+   ["บอสตาย / ตัวอย่างเพชร","บอสตายและตัวอย่าง 10 เพชร เพื่อดูภาพเท่านั้น","boss",{mode:"loot",tower:"diamond_cannon",enemy:"boss_ground",wave:10,drop:"10"}]
   ];
   for(const [name,desc,ico,cfg] of demos){if(!searchMatch(name,desc,ico))continue;const c=card(name,cfg.mode);portrait(c).append(sprite(ico));info(c,desc);action(c,"▶ เล่นเอฟเฟกต์",()=>launch(cfg));append(c,cfg.mode==="zombie"?"scr/entities/ZombieProjectiles.js":["heal","destroy"].includes(cfg.mode)?"scr/entities/Tower.js":cfg.mode==="loot"?"scr/systems/vfxSystem.js":"scr/entities/Bullet.js");}
-  if(searchMatch("ทดลองอัตราดรอป","ดรอป","เพชร","สุ่ม","probability")){
-   const c=card("ทดลองอัตราดรอป","rollDiamondDrop");info(c,"สุ่มจากฟังก์ชันต้นฉบับ 10,000 ครั้ง แยกซอมบี้ปกติและบอส เป็นผลจำลองไม่ใช่ค่าจ่ายจริงของเซิร์ฟเวอร์");const output=el("div");
-   action(c,"สุ่ม 10,000 ครั้ง",()=>{output.replaceChildren();for(const boss of [false,true]){const counts=new Map();for(let i=0;i<10000;i++){const n=rollDiamondDrop(boss);counts.set(n,(counts.get(n)||0)+1);}output.append(el("h3",null,boss?"บอส":"ซอมบี้ปกติ"));for(const [n,count] of [...counts.entries()].sort((a,b)=>a[0]-b[0])){const row=el("div","rowtext");row.append(el("span",null,n+" เพชร"),el("b",null,fmt(count/100)+"%"));output.append(row);}}if(view==="focus"){detailIndex=0;renderFocus();}});c.append(output);append(c,"scr/systems/dropSystem.js");
-  }
+
  }else if(tab==="icons"){
   const entries=manifest.icons.map(k=>({k,name:iconGuide[k]?.[0]||k,desc:iconGuide[k]?.[1]||"สัญลักษณ์จาก CSS เกม — ตรวจการใช้งานในต้นฉบับเพื่อระบุความหมาย"}));
   for(const type of ["ground","air"])for(const [pace,name] of [["slow","ช้า"],["steady","ปกติ"],["fast","เร็ว"]])entries.push({k:type,attrs:{pace},name:(type==="ground"?"เดิน / วิ่ง":"บิน")+" "+name,desc:"ความเร็วการเคลื่อนที่ของซอมบี้"});
@@ -254,7 +262,7 @@ function render(){
    action(c,"ใช้ในสนามทดลอง",()=>launch({theme:key}));append(c);
   }
  }else if(tab==="gacha"){
-  for(const [key,pool] of Object.entries(GACHA_POOLS)){if(!searchMatch(key,...pool.towers.map(towerName)))continue;const c=card("ตู้ "+key,key);portrait(c).append(sprite("gift"));stats(c,[["ราคาสุ่ม",pool.cost,pool.currency==="diamond"?"gem":"coin"],["ราคาแลก",pool.exchangeCost]]);for(const t of pool.towers){const row=el("div","rowtext");row.append(el("span",null,towerName(t)),el("b",null,fmt(poolChance(pool,t))+"%"));c.append(row);}append(c);}
+  for(const [key,pool] of Object.entries(GACHA_POOLS)){if(!searchMatch(key,...pool.towers.map(towerName)))continue;const c=card("ตู้ "+key,key);portrait(c).append(sprite("gift"));stats(c,[["สุ่ม 1 ครั้ง",poolRollCost(pool,1),pool.currency==="diamond"?"gem":"coin"],["สุ่ม 10 ครั้ง",poolRollCost(pool,10),pool.currency==="diamond"?"gem":"coin"]]);if(pool.unlockAfter)info(c,"อัตราหลังปลดล็อกครบทุกป้อม · แสดงเวฟที่ต้องผ่านตามเกม");for(const t of pool.towers){const row=el("div","rowtext");row.append(el("span",null,towerName(t)+(pool.unlockAfter?.[t]?" · ผ่านเวฟ "+pool.unlockAfter[t]:"")),el("b",null,fmt(poolChance(pool,t))+"%"));c.append(row);}append(c);}
   for(const [key,e] of Object.entries(EVOLVE_TREE)){if(!searchMatch(key,towerName(key),e.next,towerName(e.next)))continue;const c=card(towerName(key)+" → "+towerName(e.next),key+" / "+e.next);towerPortrait(c,e.next);info(c,"ใช้ป้อมต้นแบบ "+e.need+" ตัวเพื่อวิวัฒนาการตามข้อมูลเกม");action(c,"ทดลองป้อมวิวัฒนาการ",()=>launch({mode:"tower",tower:e.next,enemy:defaultEnemy(e.next),skin:"default"}));append(c,"scr/data/evolveTree.js");}
  }else if(tab==="waves"){
   const w=Number($("wave").value)||1;const wave=Math.max(1,Math.min(1000000,Math.trunc(w)));
@@ -383,7 +391,20 @@ window.addEventListener("keydown",event=>{
 });
 let layoutFrame;
 window.addEventListener("resize",()=>{cancelAnimationFrame(layoutFrame);layoutFrame=requestAnimationFrame(()=>{if(view==="focus")renderFocus();});});
-render();setView(location.hash.slice(1)||"lab");
+const restored=readRestoredView();
+if(restored){
+ if(tabs[restored.tab])tab=restored.tab;
+ if(["active","legacy","all"].includes(restored.collection))collection=restored.collection;
+ $("collection").value=collection;$("search").value=restored.search||"";
+ if([...$("speed").options].some(option=>Number(option.value)===Number(restored.playback?.speed)))$("speed").value=restored.playback.speed;
+ if(typeof restored.playback?.loop==="boolean")$("loop").checked=restored.playback.loop;
+ for(const [key,value] of Object.entries(restored.scene||{}))if($(key)&&!["skin","zSkin"].includes(key)){if($(key).type==="checkbox")$(key).checked=!!value;else $(key).value=value;}
+ skinOptions();for(const key of ["skin","zSkin"])if([...$(key).options].some(o=>o.value===restored.scene?.[key]))$(key).value=restored.scene[key];
+ focusIndex=Math.max(0,Number(restored.focusIndex)||0);
+}
+render();setView(restored?.view||location.hash.slice(1)||"lab");
+watchForUpdates(manifest,{node:$("syncStatus"),capture:()=>({view,tab,collection,focusIndex,search:$("search").value,scene:readScene(),playback:{paused:arena.paused,speed:arena.speed,loop:arena.loop}})});
 await start();
+if(sceneReady&&typeof restored?.playback?.paused==="boolean"){arena.paused=restored.playback.paused;pauseLabel();}
 await document.fonts.ready;
 if(view==="focus")renderFocus();
