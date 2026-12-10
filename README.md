@@ -55,7 +55,7 @@ Cloudflare Pages alternative: connect this repository, build command `npm run bu
 
 ## Automatic upstream refresh
 
-`Sync latest public game` checks upstream every 15 minutes (minutes 7, 22, 37 and 52), runs on preview `main` pushes, and can also run manually. GitHub may delay scheduled runs. An optional authenticated `repository_dispatch` event named `game-updated` can start it immediately from another integration; polling works without configuring that integration.
+`Sync latest public game` checks upstream every 5 minutes (minutes 3, 8, 13, 18, 23, 28, 33, 38, 43, 48, 53 and 58), runs on preview `main` pushes, and can also run manually. GitHub may delay scheduled runs. An optional authenticated `repository_dispatch` event named `game-updated` can start it immediately from another integration; polling works without configuring that integration.
 
 The workflow resolves **one exact upstream commit**, builds it with `GAME_REF=<sha>`, and runs the unit tests. It compares the live `catalog.json` with both the upstream SHA and the stable `buildId`: a matching game revision with old preview code, images or CSS is still considered stale. Changed content must also pass the browser checks before publication.
 
@@ -78,3 +78,11 @@ The preview simulates isolated combat with original entity classes, renderers, z
 An open tab checks the publication catalog every minute while visible and checks the source GitHub commit at most once every five minutes. It distinguishes current, waiting for update, and unable to verify. Once a complete new snapshot is published, it reopens that version automatically and restores the selected scene, skin, map and viewing category. A cache-busting URL and reload guard prevent mixed versions or a repeated reload loop.
 
 Browser regressions compare every current tower/zombie skin portrait against the original renderer pixels, all map pixels, every attack frame and its gameplay event, and original rank/currency/pickup CSS. The live site retains the last successful deployment if compatibility checks fail; the status remains stale or unverified instead of claiming success.
+
+## Live upstream source, not a second game repository
+
+The preview Git history tracks **preview UI, simulation adapters, tests and build tooling only**, not a separate copy of the game code or assets. Every release fetches the selected upstream `ZombiesVsTowers/main` commit into a temporary directory and imports its actual game modules and image files. Cloudflare publishes those originals as one immutable, verified version of the preview; the browser is never allowed to mix new assets with old renderer code. Consequently the website is **automatically refreshed after deployment**, rather than loading arbitrary untested GitHub code during every visit.
+
+The quick scheduler polls the source every five minutes, avoids heavy tests for a source SHA/build already verified live, and performs the full build, original-art tests, browser checks and deployment verification when needed. GitHub can delay or drop scheduled workflow runs. The existing optional `game-updated` repository dispatch supports an immediate event-driven update from a game-repo workflow when configured with a write-capable token.
+
+Dynamic filenames including damaged tower heads and zombie death animations are now discovered by **calling the real upstream loader functions** and tracing image requests. No fixed list of those variants is maintained in this repository, so new live art cannot be wrongly classified as unused merely because its filename is generated at runtime.

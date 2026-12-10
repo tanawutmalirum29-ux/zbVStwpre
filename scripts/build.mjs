@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { walkFiles, moduleGraph, discoverAssets, visualStyles, visualAdapter, sha256 } from "./source-snapshot.mjs";
+import { walkFiles, moduleGraph, discoverAssets, visualStyles, visualAdapter, traceRuntimeImages, sha256 } from "./source-snapshot.mjs";
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const dest=join(root,"dist");
 const upstream="https://github.com/tanawutmalirum29-ux/ZombiesVsTowers.git";
@@ -67,6 +67,20 @@ try{
  }
  const ranks=getPlayerRankCatalog({level:1,exp:0});
  for(const rank of ranks)useAsset(`art/ranks/${rank.insignia}.png`,"scr/data/playerRanks.js");
+ // Execute the actual upstream image loaders to find computed artwork paths.
+ // Older game commits without these features remain build-compatible.
+ for(const [modulePath,invoke] of [
+  ["scr/render/towerCondition.js",async()=>{
+   const {towerConditionSheet}=await importSource("scr/render/towerCondition.js");
+   await Promise.all(Object.entries(SKIN_DATABASE).flatMap(([type,skins])=>skins.map(s=>towerConditionSheet(type,s.id).ready)));
+  }],
+  ["scr/render/zombieDeaths.js",async()=>{
+   const {zombieDeathSheet}=await importSource("scr/render/zombieDeaths.js");
+   await Promise.all(Object.entries(ZOMBIE_SKIN_AVAILABILITY).flatMap(([skin,types])=>types.map(type=>zombieDeathSheet(type,skin).ready)));
+  }],
+ ])if(runtimeModules.has(modulePath)){
+  for(const image of await traceRuntimeImages(src,invoke))useAsset(image,modulePath);
+ }
  const iconCss=await readFile(join(src,"assets/icons.css"),"utf8");
  const icons=[...new Set([...iconCss.matchAll(/\.i-([a-z0-9-]+)/g)].map(m=>m[1]))].sort();
  const images=allImages.filter(p=>references.has(p));

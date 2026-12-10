@@ -1,6 +1,7 @@
 import { access, readFile, readdir } from "node:fs/promises";
 import { dirname, resolve, relative, sep, posix } from "node:path";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 export const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const imagePattern = /\.(?:png|jpe?g|webp|gif|svg|avif)$/i;
@@ -135,6 +136,33 @@ export async function discoverAssets(root, entry, modules) {
     }
   }
   return { allImages, references, stylesheets, manifests, addImage };
+}
+
+// When a source loader computes the filename from a tower or zombie type,
+// trace its actual image request. Do not duplicate the game's filename maps.
+export async function traceRuntimeImages(root, invoke) {
+  const original = globalThis.Image;
+  const requested = new Set();
+  globalThis.Image = class {
+    set src(value) { requested.add(String(value)); }
+    async decode() { throw new Error("Image tracing does not decode files"); }
+  };
+  try { await invoke(); }
+  finally {
+    if (original === undefined) delete globalThis.Image;
+    else globalThis.Image = original;
+  }
+  const assets = resolve(root, "assets");
+  const paths = [];
+  for (const url of requested) {
+    let path;
+    try { path = slash(relative(assets, fileURLToPath(url))); }
+    catch { throw new Error("Game requested an image outside its local assets: " + url); }
+    if (!path || path === ".." || path.startsWith("../") || path.startsWith("/") || !imagePattern.test(path))
+      throw new Error("Game requested an unsupported image path: " + url);
+    paths.push(path);
+  }
+  return [...new Set(paths)].sort();
 }
 
 // Small balanced CSS reader: braces inside comments and strings do not delimit rules.

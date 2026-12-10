@@ -172,6 +172,35 @@ async function main(command) {
     await summary(`Upstream game selected for validation: \`${match[1]}\`.`);
     return;
   }
+  if (command === "preflight") {
+    const selected = process.env.GAME_REF;
+    if (!shaPattern.test(selected || "")) throw new Error("Preflight requires the exact upstream main commit.");
+    // Only a scheduled poll can skip expensive checks, and only when the
+    // validated marker and PUBLIC deployment match this exact upstream SHA.
+    // Preview-code pushes and manual dispatches always validate everything.
+    let needsBuild = true;
+    if (process.env.GITHUB_EVENT_NAME === "schedule") {
+      const locked = await lockedGameSnapshot();
+      if (locked?.ref === "main" && locked.sha === selected && buildPattern.test(locked.buildId || "")) {
+        try {
+          const site = await siteUrl();
+          if (site) {
+            const live = await readDeployedSnapshot(site, locked.buildId + "-" + Date.now());
+            needsBuild = !hasValidatedDeployment(
+              { repository: GAME_REPOSITORY, sha: selected, buildId: locked.buildId }, live, locked
+            );
+          }
+        } catch (error) {
+          console.log("Published snapshot could not be verified: " + error.message);
+        }
+      }
+    }
+    await output("needs_build", String(needsBuild));
+    await summary(needsBuild
+      ? "Validating latest source " + selected + " before publication."
+      : "Already deployed and verified source " + selected + "; skipping this scheduled build.");
+    return;
+  }
   const catalog = await localSnapshot();
   if (command === "probe") {
     let deployed;
@@ -200,7 +229,7 @@ async function main(command) {
     await summary(`Verified live publication: game \`${catalog.sha}\`, build \`${catalog.buildId}\`. Images, styles and code share this snapshot.`);
     return;
   }
-  throw new Error("Usage: node scripts/sync-game.mjs resolve|probe|publish|verify");
+  throw new Error("Usage: node scripts/sync-game.mjs resolve|preflight|probe|publish|verify");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

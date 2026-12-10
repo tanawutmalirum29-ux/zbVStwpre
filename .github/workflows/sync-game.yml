@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
   repository_dispatch:
     types: [game-updated]
   workflow_dispatch:
@@ -29,29 +29,36 @@ jobs:
       - name: Resolve one exact upstream revision
         id: game
         run: node scripts/sync-game.mjs resolve
+      - name: Skip scheduled work when the deployed upstream is already verified
+        id: preflight
+        env:
+          GAME_REF: ${{ steps.game.outputs.sha }}
+        run: node scripts/sync-game.mjs preflight
       - name: Build and validate that revision
+        if: steps.preflight.outputs.needs_build == 'true'
         env:
           GAME_REF: ${{ steps.game.outputs.sha }}
         run: npm run build && npm test
       - name: Compare the actual deployed content
+        if: steps.preflight.outputs.needs_build == 'true'
         id: deployed
         env:
           GAME_REF: ${{ steps.game.outputs.sha }}
         run: node scripts/sync-game.mjs probe
       - name: Install browser before accepting changed content
-        if: steps.deployed.outputs.needs_deploy == 'true'
+        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
         run: npx playwright install --with-deps chromium
       - name: Check all current artwork and responsive previews
-        if: steps.deployed.outputs.needs_deploy == 'true'
+        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
         run: npm run test:browser
       - name: Commit the tested game revision for Cloudflare Git integration
-        if: steps.deployed.outputs.needs_deploy == 'true'
+        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
         env:
           GAME_REF: ${{ steps.game.outputs.sha }}
           CLOUDFLARE_DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
         run: node scripts/sync-game.mjs publish
       - name: Confirm the new images, colors and code are live
-        if: steps.deployed.outputs.needs_deploy == 'true'
+        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
         env:
           GAME_REF: ${{ steps.game.outputs.sha }}
         run: node scripts/sync-game.mjs verify
