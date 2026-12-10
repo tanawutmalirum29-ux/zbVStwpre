@@ -17,6 +17,7 @@ const {Arena, defaultEnemy, compatibleEnemy, normalizeSceneOptions} = await impo
 const {state} = await import("../dist/game/scr/core/state.js");
 const {playerData} = await import("../dist/game/scr/systems/playerData.js");
 const {TOWER_TYPES} = await import("../dist/game/scr/data/towerTypes.js");
+const {towerShotPaint} = await import("../dist/game/scr/data/towerWeapons.js");
 const {ENEMY_BASE} = await import("../dist/game/scr/data/waveConfig.js");
 const {TOWER_DRAW_REGISTRY, SKIN_DATABASE} = await import("../dist/game/scr/render/towerSkins/index.js");
 const {DEFAULT_RENDERERS, zombieSkinsFor} = await import("../dist/game/scr/render/zombieSkins/index.js");
@@ -257,7 +258,8 @@ test("death particles retain the native killing effect color", () => {
   const arena = scene({mode: "loot", tower: "pulse_relay", enemy: "ground_melee", drop: "0"});
   const zombie = state.zombies[0];
   arena.step(STEP);
-  assert.equal(zombie.defeatColor, arena.primary.color, "the native relay chooses the defeat color");
+  assert.ok([arena.primary.color, towerShotPaint(arena.primary.type, "default").color].includes(zombie.defeatColor),
+    "the native relay chooses a color from its actual tower or bullet palette");
   assert.equal(arena.stats.kills, 1);
   assert.ok(state.effects.particles.length > 0);
   assert.ok(state.effects.particles.every(particle => particle.color === zombie.defeatColor));

@@ -72,17 +72,27 @@ test("all current zombie portraits use selected motion atlases instead of still 
   `);
 });
 
-test("intentional procedural Obsidian and relay portraits remain valid with atlases offline", async () => {
+test("relay portrait offline behavior follows the native game renderer for each upstream revision", async () => {
   await isolatedAssets(`
     images(() => Promise.reject(new Error("atlases offline")));
     assert.deepEqual(await prepareTowerPortrait("normal", "obsidian"), {type: "normal", skin: "obsidian"});
-    assert.deepEqual(requests, [], "Obsidian has no image dependency");
+    assert.deepEqual(requests, [], "Obsidian intentionally has no image dependency");
+    const {drawOutpostTower} = await import(${JSON.stringify(new URL("./game/scr/render/outpostSprites.js", arenaURL).href)});
+    const ctx = new Proxy({canvas:{width:2,height:2}}, {
+      get(target,key){ return key in target ? target[key] : () => {}; }
+    });
     for (const type of ["pulse_relay", "barrier_relay"]) {
       for (const skin of ["default", "Songkran"]) {
-        assert.deepEqual(await prepareTowerPortrait(type, skin), {type, skin});
+        const result = await prepareTowerPortrait(type, skin).then(() => "ready", error => {
+          assert.match(error.message, /โหลดภาพปัจจุบันไม่สำเร็จ/); return "missing-atlas";
+        });
+        const native = drawOutpostTower(ctx, {type,fireAnim:0}, skin);
+        assert.equal(result, native ? "ready" : "missing-atlas",
+          "the preview must preserve the native renderer's atlas dependency");
       }
     }
     assert.ok(requests.every(url => url.endsWith("-towers.webp")));
+    assert.ok(requests.length <= 2, "shared atlas should be loaded at most once per skin");
     assert.deepEqual(fetches, []);
   `);
 });

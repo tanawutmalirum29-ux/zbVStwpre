@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { moduleGraph, discoverAssets, visualStyles, visualAdapter, cssBlocks } from "../scripts/source-snapshot.mjs";
+import { moduleGraph, discoverAssets, traceRuntimeImages, visualStyles, visualAdapter, cssBlocks } from "../scripts/source-snapshot.mjs";
 
 async function fixture(t, files) {
   const root = await mkdtemp(join(tmpdir(), "preview-contract-"));
@@ -108,4 +108,26 @@ test("a local source override cannot silently build a different explicitly reque
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /GAME_SOURCE_DIR with GAME_REF requires the exact full commit SHA/);
   }
+});
+
+test("computed image URLs are sourced from game requests and the temporary Image shim is restored", async t => {
+  const root = await fixture(t, {
+    "assets/art/tower-condition/default/new_gun.webp": "tower atlas",
+    "assets/art/zombie-deaths-48f/Songkran/new_enemy.webp": "death atlas",
+  });
+  const before = globalThis.Image;
+  const found = await traceRuntimeImages(root, async () => {
+    for (const name of ["art/tower-condition/default/new_gun.webp", "art/zombie-deaths-48f/Songkran/new_enemy.webp"]) {
+      const image = new Image();
+      image.src = pathToFileURL(join(root, "assets", name)).href;
+      await assert.rejects(image.decode(), /tracing does not decode/i);
+    }
+  });
+  assert.deepEqual(found, ["art/tower-condition/default/new_gun.webp", "art/zombie-deaths-48f/Songkran/new_enemy.webp"]);
+  assert.equal(globalThis.Image, before);
+  await assert.rejects(traceRuntimeImages(root, async () => {
+    const image = new Image();
+    image.src = pathToFileURL(join(root, "..", "outside.webp")).href;
+  }), /unsupported image path/);
+  assert.equal(globalThis.Image, before);
 });

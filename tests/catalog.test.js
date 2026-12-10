@@ -165,3 +165,31 @@ test("all live attack frames remain in the current collection with manifest evid
     }
   }
 });
+
+test("runtime-computed current tower and zombie art stays in the active catalog", async () => {
+  const { traceRuntimeImages } = await import("../scripts/source-snapshot.mjs");
+  const contracts = [
+    ["scr/render/towerCondition.js", async () => {
+      const { towerConditionSheet } = await import("../dist/game/scr/render/towerCondition.js");
+      await Promise.all(Object.entries(SKIN_DATABASE).flatMap(([type, skins]) =>
+        skins.map(skin => towerConditionSheet(type, skin.id).ready)));
+    }],
+    ["scr/render/zombieDeaths.js", async () => {
+      const { zombieDeathSheet } = await import("../dist/game/scr/render/zombieDeaths.js");
+      const { ZOMBIE_SKIN_AVAILABILITY } = await import("../dist/game/scr/render/zombieSkins/index.js");
+      await Promise.all(Object.entries(ZOMBIE_SKIN_AVAILABILITY).flatMap(([skin, types]) =>
+        types.map(type => zombieDeathSheet(type, skin).ready)));
+    }],
+  ];
+  for (const [source, invoke] of contracts) {
+    if (!manifest.runtimeModules.includes(source)) continue;
+    const requested = await traceRuntimeImages(game, invoke);
+    assert.ok(requested.length, source + " must identify live images");
+    for (const path of requested) {
+      const entry = manifest.assets.find(asset => asset.path === path);
+      assert.equal(entry?.status, "active", path + " was wrongly archived");
+      assert.ok(entry.referencedBy.includes(source), path + " lacks its real loader source");
+      assert.ok(!manifest.archiveImages.includes(path), path + " must not appear in the old-art gallery");
+    }
+  }
+});
