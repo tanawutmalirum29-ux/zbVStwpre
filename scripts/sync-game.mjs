@@ -21,6 +21,12 @@ export function sameSnapshot(expected, actual) {
   return actual?.repository === GAME_REPOSITORY && actual.sha === expected.sha && actual.buildId === expected.buildId;
 }
 
+export function hasValidatedDeployment(expected, deployed, lock) {
+  // A platform build can finish before the synchronization job reaches its
+  // browser gate. Only a marker for this exact tested preview may skip it.
+  return sameSnapshot(expected, deployed) && lock?.ref === "main" && sameSnapshot(expected, lock);
+}
+
 export function catalogUrl(site, fingerprint) {
   const base = new URL(site);
   if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
@@ -97,10 +103,9 @@ async function localSnapshot() {
   return catalog;
 }
 
-async function lockedGameRevision() {
+async function lockedGameSnapshot() {
   try {
-    const lock = JSON.parse(await readFile(resolve(root, "game-source.json"), "utf8"));
-    return lock.repository === GAME_REPOSITORY && lock.ref === "main" ? lock.sha : undefined;
+    return JSON.parse(await readFile(resolve(root, "game-source.json"), "utf8"));
   } catch (error) {
     if (error.code === "ENOENT") return undefined;
     throw error;
@@ -175,9 +180,9 @@ async function main(command) {
     catalogUrl(site, catalog.buildId);
     try { deployed = await readDeployedSnapshot(site, `${catalog.buildId}-${Date.now()}`); }
     catch (error) { console.log(`Live catalog has not been verified: ${error.message}`); }
-    // A manual deployment can be current while the tracked source lock is stale.
-    // Persist the candidate anyway so the next ordinary build cannot roll it back.
-    const current = sameSnapshot(catalog, deployed) && await lockedGameRevision() === catalog.sha;
+    // A manual/platform deployment may be current before browser validation.
+    // Require its exact tested marker, including runtime changes at the same SHA.
+    const current = hasValidatedDeployment(catalog, deployed, await lockedGameSnapshot());
     await output("needs_deploy", String(!current));
     await summary(current ? `Live preview already matches game \`${catalog.sha}\` and build \`${catalog.buildId}\`.` : `A verified deployment is needed for game \`${catalog.sha}\` and build \`${catalog.buildId}\`.`);
     return;

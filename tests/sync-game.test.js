@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
-  GAME_REPOSITORY, catalogUrl, sameSnapshot, validateSnapshot,
+  GAME_REPOSITORY, catalogUrl, sameSnapshot, validateSnapshot, hasValidatedDeployment,
   readDeployedSnapshot, verifyDeployment, publishValidatedSnapshot, requestOptionalHook,
 } from "../scripts/sync-game.mjs";
 
@@ -19,6 +19,21 @@ test("deployment identity requires both exact game revision and preview content"
   assert.equal(sameSnapshot(expected, { repository: GAME_REPOSITORY, sha: expected.sha }), false);
   assert.equal(sameSnapshot(expected, { ...expected, repository: "another/repo" }), false);
   assert.throws(() => validateSnapshot({ ...expected, sha: "main" }), /exact commit/);
+});
+
+test("a matching live deployment cannot skip browser checks without its exact validated marker", () => {
+  const lock = {...expected, ref: "main"};
+  assert.equal(hasValidatedDeployment(expected, {...expected}, lock), true);
+  for (const unvalidated of [undefined,
+    {repository: GAME_REPOSITORY, ref: "main", sha: expected.sha},
+    {...lock, buildId: "c".repeat(64)},
+    {...lock, sha: "d".repeat(40)},
+    {...lock, repository: "another/repo"},
+    {...lock, ref: "preview"},
+  ]) {
+    assert.equal(hasValidatedDeployment(expected, {...expected}, unvalidated), false);
+  }
+  assert.equal(hasValidatedDeployment(expected, {...expected, buildId: "c".repeat(64)}, lock), false);
 });
 
 test("catalog requests preserve a deployment base path and bypass intermediary caches", async () => {
