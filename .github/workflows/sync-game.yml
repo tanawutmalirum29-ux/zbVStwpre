@@ -1,41 +1,65 @@
 name: Sync latest public game
 on:
+  push:
+    branches: [main]
   schedule:
-    - cron: '23 */3 * * *'
+    - cron: '7,22,37,52 * * * *'
+  repository_dispatch:
+    types: [game-updated]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: preview-sync
   cancel-in-progress: false
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
+    env:
+      PREVIEW_URL: ${{ vars.PREVIEW_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Fetch and verify current game
-        run: npm run build && npm test
-      - name: Redeploy Cloudflare on upstream updates
+          cache: npm
+      - run: npm ci
+      - name: Resolve one exact upstream revision
+        id: game
+        run: node scripts/sync-game.mjs resolve
+      - name: Build and validate that revision
         env:
-          HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
-          SITE: ${{ vars.PREVIEW_URL }}
-        run: |
-          set -eu
-          if [ -z "$HOOK" ]; then
-            echo "::notice::Set CLOUDFLARE_DEPLOY_HOOK to enable automatic Cloudflare redeploys."
-            exit 0
-          fi
-          latest=$(node -p "require('./dist/catalog.json').sha")
-          if [ -n "$SITE" ]; then
-            deployed=$(curl -fsS --max-time 20 "${SITE%/}/catalog.json?check=$latest" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{console.log(JSON.parse(s).sha||"")}catch{}})' || true)
-            if [ "$latest" = "$deployed" ]; then
-              echo "Already deployed: $latest"
-              exit 0
-            fi
-          fi
-          curl --fail --silent --show-error --max-time 30 -X POST "$HOOK" -o /dev/null
-          echo "Requested Cloudflare rebuild (game $latest)."
+          GAME_REF: ${{ steps.game.outputs.sha }}
+        run: npm run build && npm test
+      - name: Compare the actual deployed content
+        id: deployed
+        env:
+          GAME_REF: ${{ steps.game.outputs.sha }}
+        run: node scripts/sync-game.mjs probe
+      - name: Install browser before accepting changed content
+        if: steps.deployed.outputs.needs_deploy == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Check all current artwork and responsive previews
+        if: steps.deployed.outputs.needs_deploy == 'true'
+        run: npm run test:browser
+      - name: Commit the tested game revision for Cloudflare Git integration
+        if: steps.deployed.outputs.needs_deploy == 'true'
+        env:
+          GAME_REF: ${{ steps.game.outputs.sha }}
+          CLOUDFLARE_DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: node scripts/sync-game.mjs publish
+      - name: Confirm the new images, colors and code are live
+        if: steps.deployed.outputs.needs_deploy == 'true'
+        env:
+          GAME_REF: ${{ steps.game.outputs.sha }}
+        run: node scripts/sync-game.mjs verify
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-preview-sync
+          path: |
+            .qa-browser/
+            dist/catalog.json
+          if-no-files-found: ignore
