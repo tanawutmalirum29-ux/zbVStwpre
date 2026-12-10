@@ -72,17 +72,18 @@ test("all current zombie portraits use selected motion atlases instead of still 
   `);
 });
 
-test("intentional procedural Obsidian and relay portraits remain valid with atlases offline", async () => {
+test("procedural Obsidian needs no image but current relay portraits reject failed atlases", async () => {
   await isolatedAssets(`
     images(() => Promise.reject(new Error("atlases offline")));
     assert.deepEqual(await prepareTowerPortrait("normal", "obsidian"), {type: "normal", skin: "obsidian"});
-    assert.deepEqual(requests, [], "Obsidian has no image dependency");
+    assert.deepEqual(requests, [], "Obsidian intentionally has no image dependency");
     for (const type of ["pulse_relay", "barrier_relay"]) {
       for (const skin of ["default", "Songkran"]) {
-        assert.deepEqual(await prepareTowerPortrait(type, skin), {type, skin});
+        await assert.rejects(prepareTowerPortrait(type, skin), /โหลดภาพปัจจุบันไม่สำเร็จ/);
       }
     }
-    assert.ok(requests.every(url => url.endsWith("-towers.webp")));
+    assert.deepEqual(requests.map(url => url.split("/").at(-1)).sort(),
+      ["outpost-towers.webp", "songkran-towers.webp"]);
     assert.deepEqual(fetches, []);
   `);
 });
