@@ -142,6 +142,9 @@ try {
           const after=await state(page,"#section-scroll");
           assert.ok(Math.abs(after.y-Math.min(labTop,after.h))<=2,label+" rerender changed scroll");
           sameChrome(lab,await geometry(page),label+" lab rerender");
+          await navigate(page,"acquire");
+          checkRoot(await geometry(page),label+" acquisition");
+          assert.ok(await page.locator("[data-acquisition]").count());
           await navigate(page,"enemies");
           assert.equal((await state(page,"#section-scroll")).y,0,label+" route did not reset");
           await page.waitForFunction(()=>[...document.querySelectorAll(".unit-card canvas")].every(c=>c.dataset.artState==="ready"));

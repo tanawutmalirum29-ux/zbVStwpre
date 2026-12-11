@@ -33,7 +33,7 @@ let g,
   run,
   previousHash;
 let route = { page: "home" };
-const gameNavIcons = {home:"home",waves:"chart",towers:"turret",enemies:"skull",drops:"gift",rewards:"trophy",lab:"target"};
+const gameNavIcons = {home:"home",waves:"chart",towers:"turret",enemies:"skull",acquire:"store",drops:"gift",rewards:"trophy",lab:"target"};
 const link = (id, label) =>
   '<a href="#' +
   id +
@@ -108,7 +108,7 @@ function render() {
   else if (page === "waves") markup = waves(g, wave, mode);
   else if (page === "rewards") markup = rewards(g);
   else if (page === "lab") markup = labPage(g, lab);
-  else markup = catalog(g, page, currentQuery ?? (page === "search" ? query : ""), currentFilter ?? "");
+  else markup = catalog(g, page, currentQuery ?? (page === "search" || page === "acquire" ? query : ""), currentFilter ?? "");
   renderPage(markup, sameRoute);
   hydratePortraits(g, main);
   document.body.dataset.ready = "ready";
@@ -367,6 +367,12 @@ document.addEventListener("submit", (event) => {
     location.hash = "search/" + encodeURIComponent(values.get("q").trim());
 });
 document.addEventListener("input", (event) => {
+  if (event.target.id === "prestige-level" && g?.progression?.prestige) {
+    const p=g.progression.prestige;
+    const n=limitNumber(event.target.value,0,99999);
+    $("prestige-multiplier").textContent=new Intl.NumberFormat("th-TH",{maximumFractionDigits:2}).format(1+n*p.perLevel)+"×";
+    $("prestige-speed").textContent=(n>=p.speedFrom?p.maxSpeed:p.baseSpeed)+"×";
+  }
   if (event.target.id === "filter") {
     $("results").innerHTML = catalogResults(g, route.page, event.target.value, $("kind-filter")?.value);
     sectionScroll.scrollTop = 0;

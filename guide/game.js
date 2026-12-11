@@ -1,3 +1,4 @@
+import { readCampaignContract } from "./progression.js";
 // All rules and images for one view share one immutable game revision.
 const commitPattern = /^[a-f0-9]{40}$/;
 const checked = (value, pattern) =>
@@ -64,8 +65,14 @@ export async function loadGame(version) {
   for (const wave of [...gates].sort((a, b) => a - b)) {
     for (const group of api.waveRoster(wave)) firstSeen[group.key] ??= wave;
   }
+  let progression = {verified:false,gates:[],starter:null,prestige:null};
+  try {
+    const res = await fetch(root + "scr/systems/api.js", {signal:AbortSignal.timeout(10000)});
+    if (res.ok) progression = readCampaignContract(await res.text(), api);
+  } catch { /* Public game data remains available if private rules cannot be verified. */ }
   return {
     ...api,
+    progression,
     version,
     root,
     towerIds,
