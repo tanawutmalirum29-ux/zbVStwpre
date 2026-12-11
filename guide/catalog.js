@@ -74,7 +74,7 @@ export function card(g, kind, id) {
   return `<button class="unit-card" data-${kind}="${esc(id)}"><span class="tile ${kind}">${portrait(g, kind, id)}</span><span><b>${esc(name)}</b><small>${esc(note)}</small></span>${icon("right")}</button>`;
 }
 const rows = (headers, body) =>
-  `<div class="table-wrap"><table><thead><tr>${headers.map((h) => '<th scope="col">' + esc(h) + "</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  `<div class="table-wrap" tabindex="0" role="region" aria-label="ตาราง ${esc(headers.join(" / "))}"><table><thead><tr>${headers.map((h) => '<th scope="col">' + esc(h) + "</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 const dropRow = (g, id, source) =>
   `<tr><td>${unitLink(g, "tower", id, true)}</td><td>${unitLink(g, "enemy", source.enemy)}</td><td>${waveLink(source.from)} <small>${esc(g.sourceSchedule(source))}</small></td><td class="num">${fmt(source.percent)}%</td></tr>`;
 

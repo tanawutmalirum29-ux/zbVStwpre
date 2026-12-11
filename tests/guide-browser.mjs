@@ -157,6 +157,11 @@ try {
       "ready",
       await page.locator("#run-state").innerText(),
     );
+    const geometry = await page.evaluate(() => {
+      const frame = document.querySelector("#session iframe").getBoundingClientRect();
+      return { frameHeight: frame.height, top: frame.top, bottom: frame.bottom, viewport: innerHeight, mainHidden: document.querySelector("main").hidden };
+    });
+    assert.ok(geometry.frameHeight > 250 && geometry.top >= 0 && geometry.bottom <= geometry.viewport + 1 && geometry.mainHidden, JSON.stringify(geometry));
     return page.frames().find((f) => f.parentFrame() === page.mainFrame());
   }
   // A failed upstream HTML request must stop loading and allow a clean retry.

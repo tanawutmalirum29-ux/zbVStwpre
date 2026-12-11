@@ -2,7 +2,7 @@
 <html lang="th">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#172820" />
     <meta
       name="description"
@@ -57,19 +57,23 @@
             </button>
           </div>
         </header>
-        <main id="content" tabindex="-1">
-          <section class="loading" role="status">
-            กำลังเปิดสารานุกรมจากเกมหลัก…
-          </section>
+        <main id="content" tabindex="-1" aria-label="เนื้อหาสารานุกรม">
+          <div id="section-head" class="section-head"></div>
+          <div id="section-scroll" class="section-scroll" tabindex="0" role="region" aria-label="รายการในหมวด">
+            <section class="loading" role="status">
+              กำลังเปิดสารานุกรมจากเกมหลัก…
+            </section>
+          </div>
         </main>
-        <div id="session" hidden></div>
+        <section id="session" aria-label="สนามทดสอบ" hidden></section>
       </div>
     </div>
-    <dialog id="detail">
-      <button id="close-detail" type="button" aria-label="ปิดรายละเอียด">
-        ×
-      </button>
-      <div id="detail-content"></div>
+    <dialog id="detail" aria-labelledby="detail-title">
+      <header class="detail-bar">
+        <div id="detail-title"></div>
+        <button id="close-detail" type="button" aria-label="ปิดรายละเอียด">×</button>
+      </header>
+      <div id="detail-content" tabindex="0" role="region" aria-label="ข้อมูลรายละเอียด"></div>
     </dialog>
     <noscript>เปิด JavaScript เพื่ออ่านข้อมูลจากเกมและทดสอบทีม</noscript>
   </body>
