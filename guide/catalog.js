@@ -249,12 +249,31 @@ function rewardItems(g, r) {
   if(r.offer) parts.push('<span class="reward-art">'+imageArt(g.root+"assets/art/supply-crate.webp","reward-crate")+' กล่องโมดูล: เลือก 1 จาก 3 แบบ</span>');
   return parts.join(" ")||"ไม่มีโบนัสผ่านด่าน";
 }
+function unlockedAfterWave(g,wave) {
+  const unlocks=[];
+  const p=g.progression?.prestige;
+  if(p&&wave+1===p.wave) unlocks.push('<p>'+gameIcon(g,"rank")+' ไปถึงด่าน '+fmt(p.wave)+': เปิดสิทธิ์เกิดใหม่ หากไม่อยู่ระหว่างเวฟและไม่อยู่ในสนามท้าทาย</p>');
+  const old=g.researchLimit(wave),next=g.researchLimit(wave+1);
+  if(next>old) unlocks.push('<p>'+gameIcon(g,"upgrade")+' ปลดล็อกวิจัยป้อมขั้น '+fmt(next)+' · ค่าใช้จ่าย '+rewardArt(g,{money:g.researchCost(next-1)})+' ต่อชนิด · ต้องมีป้อมร่างพื้นฐานหรืออีโวชนิดนั้นก่อน</p>');
+  const recipes=Object.entries(g.BLUEPRINTS).filter(([,r])=>r.firstWave===wave+1);
+  if(recipes.length) unlocks.push('<p>เปิดสิทธิ์สร้างเมื่อไปถึงด่าน '+fmt(wave+1)+': '+recipes.map(([id])=>unitLink(g,"tower",id,true)).join(" ")+'</p>');
+  return unlocks.length?'<h4>สิ่งที่ปลดล็อกหลังผ่านด่านนี้</h4>'+unlocks.join(""):"";
+}
 function waveRewardPanel(g,d,wave) {
   if(d.mission) return '<section class="panel"><h3>รางวัลเมื่อผ่านเลเวลภารกิจ</h3><p>'+rewardArt(g,{money:d.mission.rewardMoney,diamonds:d.mission.rewardDiamonds})+'</p><p class="muted">ส่งเข้าฐานเมื่อผ่านเลเวล เหรียญจากการฆ่าใช้ในสนามท้าทาย ไม่ได้ส่งกลับฐาน และไม่มีพิมพ์เขียวหรือ EXP จากการฆ่า</p><p>'+esc(d.mission.description)+'</p></section>';
   const x=campaignRewards(g,wave);
   return '<section class="panel wave-rewards"><h3>ผ่านด่าน '+fmt(wave)+' แล้วได้อะไร</h3><div class="reward-comparison"><div class="reward-case"><h4>'+gameIcon(g,"gift")+' ผ่านครั้งแรกตลอดเซฟ</h4><p>'+rewardItems(g,x.first)+'</p>'+gateList(g,x.clear)+'</div><div class="reward-case"><h4>'+gameIcon(g,"timer")+' ผ่านซ้ำ / ฟาร์ม</h4><p>'+rewardItems(g,x.repeat)+'</p><small>ไม่แจกของผ่านครั้งแรกซ้ำ แม้เกิดใหม่</small></div></div>'+
     (x.reach.length?'<h4>หลังผ่านด่านนี้ → ไปถึงด่าน '+fmt(wave+1)+'</h4>'+gateList(g,x.reach):"")+
-    '<p class="muted">ทั้งสองแบบยังได้รับเหรียญ EXP และมีโอกาสดรอปพิมพ์เขียวจากศัตรูที่กำจัดได้ ตามตารางด้านล่าง</p>'+verifiedNotice(g)+'</section>';
+    unlockedAfterWave(g,wave)+'<p class="muted">ทั้งสองแบบยังได้รับเหรียญ EXP และมีโอกาสดรอปพิมพ์เขียวจากศัตรูที่กำจัดได้ ตามตารางด้านล่าง</p>'+verifiedNotice(g)+'</section>';
+}
+function researchOverview(g) {
+  const steps=[];
+  for(let wave=1;wave<=99999&&steps.length<6;wave++) {
+    const rank=g.researchLimit(wave+1);
+    if(rank<=g.researchLimit(wave)) continue;
+    steps.push('<tr><td>'+waveLink(wave)+'</td><td>ขั้น '+fmt(rank)+'</td><td>'+rewardArt(g,{money:g.researchCost(rank-1)})+'</td><td>+'+fmt((g.researchFactor(rank)-1)*100)+'%</td></tr>');
+  }
+  return '<section class="panel"><h2>'+gameIcon(g,"upgrade")+' วิจัยป้อมระยะยาว</h2><p>หลังผ่านด่านตามตาราง จะปลดล็อกเพดานขั้นวิจัยใหม่ ต้องมีป้อมชนิดนั้นก่อนและจ่ายเหรียญที่โรงสร้างป้อม โบนัส HP และดาเมจใช้ร่วมกันกับป้อมทุกตัวในชนิดเดียวกัน รวมร่างอีโว ไม่ใช่การแจกป้อม</p><div class="table-wrap" tabindex="0" role="region" aria-label="ขั้นวิจัย"><table><thead><tr><th>ผ่านด่าน</th><th>ขั้นที่ปลด</th><th>ราคาต่อชนิด</th><th>โบนัสสะสม</th></tr></thead><tbody>'+steps.join("")+'</tbody></table></div><small>แสดง 6 ขั้นแรก · ดูขั้นที่ปลดในหน้าข้อมูลของแต่ละด่าน</small></section>';
 }
 function progressionOverview(g) {
   const p=g.progression?.prestige;
@@ -270,7 +289,7 @@ function progressionOverview(g) {
     '<h3>ด่านสำคัญและรางวัลเพิ่มเติม</h3><div class="table-wrap" tabindex="0" role="region" aria-label="รางวัลตามด่าน"><table><thead><tr><th>ผ่านด่าน</th><th>ครั้งแรก</th><th>ผ่านซ้ำ</th></tr></thead><tbody>'+timeline+'</tbody></table></div><p class="muted">ใช้เมนูด่านและบอสเพื่อดูรางวัลของทุกด่าน รวมด่านที่สูงกว่าตารางนี้ · <a href="#acquire">ดูแหล่งรับป้อมครบทุกชนิด</a></p></section>'+
     '<section class="panel prestige-panel"><h2>'+gameIcon(g,"rank")+' เกิดใหม่ (Rebirth / Prestige)</h2>'+
     (p?'<p>ต้อง <b>ไปถึง '+waveLink(p.wave)+' ในรอบปัจจุบัน</b> และจบหรือออกจากเวฟที่กำลังเล่นก่อน ไม่จำเป็นต้องผ่านด่านนั้น</p><div class="reward-comparison"><div class="reward-case"><h4>ได้อะไร</h4><p>โบนัสเหรียญจากศัตรู +'+fmt(p.perLevel*100)+'% ต่อครั้ง (บวกสะสม)</p><p>ปลดความเร็วสูงสุด '+fmt(p.maxSpeed)+'× เมื่อเกิดใหม่ครั้งที่ '+fmt(p.speedFrom)+'</p></div><div class="reward-case"><h4>รีเซ็ตอะไร</h4><p>ด่านกลับเป็น 1 · '+rewardArt(g,{money:p.money})+' · ป้อมบนสนามกลับเข้าคลัง เลเวลป้อมที่วางถูกรีเซ็ตเมื่อวางใหม่ · โมดูลถอดคืนคลัง</p></div><div class="reward-case"><h4>เก็บอะไรไว้</h4><p>ป้อมในคลังและร่างอีโว เพชร พิมพ์เขียว โมดูล วิจัย สถิติสูงสุด EXP ยศ สกิน และสิทธิ์รับรางวัลที่เคยรับแล้ว</p><small>ไม่แจกป้อมใหม่เพราะเกิดใหม่ และไม่คืนเหรียญอัปเลเวลทั่วไป</small></div></div><div class="prestige-calc"><label>จำนวนครั้งที่เกิดใหม่<input id="prestige-level" type="number" value="1" min="0" max="99999"></label><div>'+gameIcon(g,"coin")+' ตัวคูณเหรียญ <b id="prestige-multiplier">'+fmt(1+p.perLevel)+'×</b></div><div>'+gameIcon(g,"timer")+' ความเร็วสูงสุด <b id="prestige-speed">'+fmt(1>=p.speedFrom?p.maxSpeed:p.baseSpeed)+'×</b></div></div>':verifiedNotice(g))+
-    '</section><section class="panel"><h2>ฟาร์มและวิธีรับป้อม</h2><p>ด่านที่ผ่านแล้วสามารถกลับไปฝึกและฟาร์มได้ รางวัลฆ่าศัตรูบันทึกเมื่อกำจัดสำเร็จ แม้ไม่ผ่านเวฟ · พิมพ์เขียวใช้สร้างป้อมที่โรงสร้างพร้อมเพชร · การอีโวใช้ป้อมชนิดเดียวกันตามจำนวนที่กำหนด</p>'+(g.progression?.verified?'<p class="muted">ระบบสุ่มป้อม ซื้อป้อมตรง และแลกแต้มกาชาถูกยกเลิกแล้ว ไม่ใช่แหล่งรับป้อมในเกมรุ่นนี้</p>':"")+'<a class="primary" href="#acquire">แหล่งรับป้อมทั้งหมด '+icon("arrow")+'</a></section>';
+    '</section>'+researchOverview(g)+'<section class="panel"><h2>ฟาร์มและวิธีรับป้อม</h2><p>ด่านที่ผ่านแล้วสามารถกลับไปฝึกและฟาร์มได้ รางวัลฆ่าศัตรูบันทึกเมื่อกำจัดสำเร็จ แม้ไม่ผ่านเวฟ · พิมพ์เขียวใช้สร้างป้อมที่โรงสร้างพร้อมเพชร · การอีโวใช้ป้อมชนิดเดียวกันตามจำนวนที่กำหนด</p>'+(g.progression?.verified?'<p class="muted">ระบบสุ่มป้อม ซื้อป้อมตรง และแลกแต้มกาชาถูกยกเลิกแล้ว ไม่ใช่แหล่งรับป้อมในเกมรุ่นนี้</p>':"")+'<a class="primary" href="#acquire">แหล่งรับป้อมทั้งหมด '+icon("arrow")+'</a></section>';
 }
 
 export function waves(g, wave, mode) {
@@ -359,7 +378,7 @@ export function rewards(g) {
       })
       .join("") +
     "</div>" +
-    '<h2>รางวัลผู้เล่น</h2><details class="fold" open><summary>เช็กอินรายวัน</summary><div class="days">' +
+    '<p class="muted">ภารกิจท้าทายใช้ป้อมที่มีอยู่จริงโดยยืมร่างเดิม แต่เริ่มเลเวล 1 รางวัลเมื่อผ่านเลเวลส่งกลับฐานทันที เลเวลที่เคลียร์แล้วไม่จ่ายซ้ำ ไม่มีป้อมแจกโดยตรง</p><h2>รางวัลผู้เล่น</h2><details class="fold" open><summary>เช็กอินรายวัน</summary><div class="days">' +
     g.DAILY_LOGIN_REWARDS.map(
       (r) =>
         "<div><small>วันที่ " +
@@ -369,9 +388,10 @@ export function rewards(g) {
         "</b></div>",
     ).join("") +
     "</div></details>" +
-    '<p class="muted">ภารกิจสุ่ม '+g.DAILY_QUEST_COUNT+' รายการต่อวัน ภารกิจแรกของชุดมีโบนัสเพชร 1 เม็ด · รางวัลความสำเร็จรับได้ครั้งเดียว</p>' +
+    '<p class="muted">เช็กอินรับได้วันละครั้ง ต่อเนื่องวนรอบ '+g.DAILY_LOGIN_REWARDS.length+' วัน ขาดวันเริ่มนับใหม่ · ภารกิจสุ่ม '+g.DAILY_QUEST_COUNT+' รายการต่อวัน ภารกิจแรกของชุดมีโบนัสเพชร 1 เม็ด · รางวัลความสำเร็จรับได้ครั้งเดียว</p>' +
     groups("ภารกิจประจำวัน", g.DAILY_QUEST_POOL) +
     groups("ความสำเร็จ", g.ACHIEVEMENTS) +
+    '<section class="panel"><h2>ภาพและสกินที่ใช้ได้</h2><p>สกินป้อมและซอมบี้ที่รองรับ รวมทั้งแผนที่ทั้งหมดเปิดให้ใช้ได้ ไม่ต้องสุ่มป้อมหรือเกิดใหม่เพื่อปลดล็อก</p><div class="mission-grid">'+g.MAP_THEMES.map(id=>'<div class="map-sample">'+imageArt(g.getMapTheme(id).cover,"map-art",g.getMapTheme(id).name)+'<b>'+esc(g.getMapTheme(id).name)+'</b></div>').join("")+'</div></section>' +
     '<details class="fold"><summary>ยศผู้เล่น <span>' +
     ranks.length +
     "</span></summary>" +

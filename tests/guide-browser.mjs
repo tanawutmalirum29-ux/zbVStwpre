@@ -128,6 +128,12 @@ try {
   await page.waitForFunction(()=>document.querySelector(".wave-rewards h3")?.textContent.includes("10"));
   assert.match(await page.locator(".wave-rewards").innerText(),/20 เพชร/);
   assert.match(await page.locator(".wave-rewards").innerText(),/2 เพชร/);
+  await page.goto(base+"/#waves/99/campaign");
+  await page.waitForFunction(()=>document.querySelector(".wave-rewards h3")?.textContent.includes("99"));
+  assert.match(await page.locator(".wave-rewards").innerText(),/เปิดสิทธิ์เกิดใหม่/);
+  await page.goto(base+"/#waves/100/campaign");
+  await page.waitForFunction(()=>document.querySelector(".wave-rewards h3")?.textContent.includes("100"));
+  assert.match(await page.locator(".wave-rewards").innerText(),/ปลดล็อกวิจัยป้อมขั้น 1/);
   await navigate("drops");
   await page.locator("#filter").fill("brute_ground");
   assert.ok((await page.locator("tbody tr").count()) > 0);
@@ -332,6 +338,61 @@ try {
   );
   await page.waitForFunction(() => [...document.querySelectorAll(".unit-card canvas")].every(c => c.dataset.artState === "ready"));
   await page.unrouteAll({ behavior: "wait" });
+  // Compare the guide's read-only projection to actual native API mutations
+  // inside a new disposable browser context, never the player's guide save.
+  const probe=await browser.newPage({viewport:{width:1000,height:800}});
+  try {
+    await probe.goto(base);
+    await probe.waitForFunction(()=>document.body.dataset.ready==="ready");
+    const report=await probe.evaluate(async root=>{
+      const {api}=await import(root+"scr/systems/api.js");
+      const {loadGame}=await import("/guide/game.js");
+      const g=await loadGame({sha:root.split("/").filter(Boolean).at(-1)});
+      const key=g.ROW_KEY;
+      localStorage.removeItem(key);
+      const starter=await api.getState();
+      const seed=JSON.parse(localStorage.getItem(key));
+      const set=(patch)=>localStorage.setItem(key,JSON.stringify({...structuredClone(seed),...patch}));
+      const reach=[];
+      for(const grant of g.progression.gates.filter(x=>x.timing==="reach")) {
+        set({wave:grant.wave,best_wave:grant.wave,run_best_wave:grant.wave,tower_inventory:{normal:3}});
+        const before=await api.getState();
+        const after=await api.getState();
+        reach.push({id:grant.id,expected:grant.count,received:before.towerInventory[grant.id]||0,again:after.towerInventory[grant.id]||0});
+      }
+      set({wave:5,best_wave:5,run_best_wave:5,placed_towers:[{type:"normal",level:1,slotIndex:0,totalInvest:0}]});
+      const encounter=await api.startWave();
+      const first=await api.completeWave(encounter.encounterId);
+      const practice=await api.startWave({practice:true,practiceStage:5});
+      const repeated=await api.completeWave(practice.encounterId);
+      const p=g.progression.prestige;
+      set({wave:p.wave,best_wave:p.wave,run_best_wave:p.wave,money:900,diamonds:11,claimed_first_clears:{5:true},blueprints:{normal:7},placed_towers:[{type:"normal",level:3,slotIndex:0,totalInvest:100}]});
+      const eligibility=await api.getPrestige();
+      const reborn=await api.prestige();
+      const speed=await api.getPrestige();
+      return {verified:g.progression.verified,starter:{money:starter.money,diamonds:starter.diamonds,inventory:starter.towerInventory},expectedStarter:g.progression.starter,reach,first:{diamonds:first.firstClearDiamonds,tower:first.supplyTower},repeated:{diamonds:repeated.firstClearDiamonds,tower:repeated.supplyTower},eligibility,reborn:{wave:reborn.state.wave,money:reborn.state.money,diamonds:reborn.state.diamonds,blueprints:reborn.state.playerData.blueprints,claims:reborn.state.playerData.claimedFirstClears,multiplier:reborn.moneyMultiplier,inventory:reborn.state.towerInventory},speed:speed.maxBattleSpeed};
+    },"/upstream/"+sha+"/");
+    assert.equal(report.verified,true);
+    assert.equal(report.starter.inventory.normal,3);
+    assert.equal(report.starter.money,report.expectedStarter.money);
+    assert.equal(report.starter.diamonds,report.expectedStarter.diamonds);
+    for(const grant of report.reach) {
+      assert.equal(grant.received,grant.expected,grant.id);
+      assert.equal(grant.again,grant.expected,grant.id+" must not duplicate");
+    }
+    assert.deepEqual(report.first,{diamonds:4,tower:"coil"});
+    assert.deepEqual(report.repeated,{diamonds:0,tower:null});
+    assert.equal(report.eligibility.canPrestige,true);
+    assert.equal(report.reborn.wave,1);
+    assert.equal(report.reborn.money,100);
+    assert.equal(report.reborn.diamonds,11);
+    assert.equal(report.reborn.blueprints.normal,7);
+    assert.equal(report.reborn.claims["5"],true);
+    assert.equal(report.reborn.inventory.normal,4);
+    assert.equal(report.reborn.multiplier,1.05);
+    assert.equal(report.speed,2);
+    console.log("Native API agrees with starter, conditional supplies, first clear and Rebirth guide.");
+  } finally { await probe.close(); }
   assert.deepEqual(problems, []);
   console.log(
     "Live guide, all three arena modes, isolated save, responsive view and revision change passed.",
