@@ -1,5 +1,5 @@
 import { limitNumber } from "./game.js";
-import { title, esc, fmt, icon, option } from "./view.js";
+import { title, esc, fmt, icon, option, portrait, gameIcon, imageArt, moduleArt, blueprintArt } from "./view.js";
 import { modeOptions } from "./catalog.js";
 
 export function newLab(g) {
@@ -104,6 +104,9 @@ export function labPage(g, s) {
         .map((k) => k.id),
     ),
   ];
+  const sampleTower = chosen.find(slot => g.SKIN_DATABASE[slot.type]?.some(k => k.id === s.skin))?.type ||
+    g.towerIds.find(id => g.SKIN_DATABASE[id]?.some(k => k.id === s.skin)) || g.towerIds[0];
+  const sampleEnemy = g.enemyIds.find(id => g.zombieSkinsFor(id).includes(s.skin));
   const describeSkin = (id) =>
     Object.values(g.SKIN_DATABASE)
       .flat()
@@ -138,10 +141,10 @@ export function labPage(g, s) {
               .filter(([id]) => g.moduleFits(slot?.type, key, id))
               .map(([id, m]) => option(id, m.name, slot?.modules?.[key]))
               .join("") +
-            "</select></label>",
+            "</select>" + (campaign && slot?.modules?.[key] ? moduleArt(g,slot.modules[key]) : "") + "</label>",
         )
         .join("");
-      return `<div class="slot ${slot ? "occupied" : ""}" data-position="${index}"><header><small>ช่อง ${String(index + 1).padStart(2, "0")}</small>${slot ? '<button type="button" data-clear-slot="' + index + '" aria-label="ล้างช่อง ' + (index + 1) + '">×</button>' : ""}</header>${types}${slot ? '<div class="slot-settings"><label>เลเวล<input data-slot="level" type="number" min="1" max="' + g.cap(slot.type) + '" value="' + (campaign ? slot.level : 1) + '" ' + (!campaign ? "disabled" : "") + "></label>" + mods + "</div>" : ""}</div>`;
+      return `<div class="slot ${slot ? "occupied" : ""}" data-position="${index}"><header><small>ช่อง ${String(index + 1).padStart(2, "0")}</small>${slot ? '<button type="button" data-clear-slot="' + index + '" aria-label="ล้างช่อง ' + (index + 1) + '">×</button>' : ""}</header><div class="slot-art">${slot ? portrait(g,"tower",slot.type,s.skin) : '<span class="empty-slot">ช่องว่าง</span>'}</div>${types}${slot ? '<div class="slot-settings"><label>เลเวล<input data-slot="level" type="number" min="1" max="' + g.cap(slot.type) + '" value="' + (campaign ? slot.level : 1) + '" ' + (!campaign ? "disabled" : "") + "></label>" + mods + "</div>" : ""}</div>`;
     })
     .join("");
   return (
@@ -157,7 +160,7 @@ export function labPage(g, s) {
         (p) =>
           '<button type="button" class="mission" data-scenario="' +
           esc(p.id) +
-          '"><b>' +
+          '"><span class="mission-unit">' + portrait(g,"enemy",p.enemy,p.skin) + '</span><b>' +
           esc(p.title) +
           "</b><small>ด่าน " +
           g.firstSeen[p.enemy] +
@@ -168,11 +171,11 @@ export function labPage(g, s) {
           "</button>",
       )
       .join("")}</div></details>
-    <form id="lab-form"><section class="panel"><h2>ตั้งค่าสนาม</h2><div class="field-grid"><label>โหมด<select data-field="mode">${modeOptions(g, s.mode)}</select></label><label>ด่าน / เลเวลภารกิจ${num("wave", s.wave, 1, 99999)}</label><label>แผนที่<select data-field="map">${g.MAP_THEMES.map((id) => option(id, g.getMapTheme(id).name, s.map)).join("")}</select></label><label>สกินป้อมและศัตรู<select data-field="skin">${skins.map((id) => option(id, describeSkin(id), s.skin)).join("")}</select></label></div></section>
+    <form id="lab-form"><section class="panel"><h2>ตั้งค่าสนาม</h2><div class="field-grid"><label>โหมด<select data-field="mode">${modeOptions(g, s.mode)}</select></label><label>ด่าน / เลเวลภารกิจ${num("wave", s.wave, 1, 99999)}</label><label>แผนที่<select data-field="map">${g.MAP_THEMES.map((id) => option(id, g.getMapTheme(id).name, s.map)).join("")}</select></label><label>สกินป้อมและศัตรู<select data-field="skin">${skins.map((id) => option(id, describeSkin(id), s.skin)).join("")}</select></label></div><div class="lab-visuals"><figure class="map-sample">${imageArt(g.getMapTheme(s.map).field,"map-art",g.getMapTheme(s.map).name)}<figcaption>${esc(g.getMapTheme(s.map).name)}</figcaption></figure><div class="lab-skin-sample">${portrait(g,"tower",sampleTower,s.skin)}${sampleEnemy ? portrait(g,"enemy",sampleEnemy,s.skin) : ""}<small>${esc(describeSkin(s.skin))}${sampleEnemy ? " · ป้อมและศัตรู" : " · เฉพาะป้อมที่รองรับ"}</small></div></div></section>
     <section class="panel"><div class="section-line"><h2>จัดทีมป้อม</h2><span class="counter">${chosen.length} / ${allowed} ป้อม</span></div>
     ${!campaign ? '<p class="note">' + esc(g.getChallengeDefinition(s.mode, s.wave).description) + " · ทุกป้อมเริ่มที่เลเวล 1 และใช้ทรัพยากรของภารกิจ</p>" : ""}
     <div class="slots">${slots}</div></section>
-    ${campaign ? '<section class="panel"><h2>คลังของทดลอง</h2><div class="field-grid">' + quantities.map(([key, label]) => "<label>" + label + num(key, s[key], 0, 999999) + "</label>").join("") + "</div></section>" : ""}
+    ${campaign ? '<section class="panel"><h2>คลังของทดลอง</h2><div class="field-grid">' + quantities.map(([key, label]) => "<label><span class='resource-label'>" + (key === "coins" ? gameIcon(g,"coin") : key === "diamonds" ? gameIcon(g,"gem") : key === "parts" ? moduleArt(g,"parts") : blueprintArt(g,Object.keys(g.BLUEPRINTS)[0])) + " " + esc(label) + "</span>" + num(key, s[key], 0, 999999) + "</label>").join("") + "</div></section>" : ""}
     <div class="launch"><span>ด่าน ${fmt(s.wave)} · ${esc(campaign ? "แคมเปญ" : g.CHALLENGES[s.mode].name)}</span><button class="primary" ${!chosen.length ? "disabled" : ""}>${icon("lab")} เปิดสนามทดสอบ</button></div></form>`
   );
 }
@@ -191,7 +194,7 @@ export function changeLab(g, s, input) {
       s[field] = limitNumber(input.value, Number(input.min), Number(input.max));
       input.value = s[field];
     }
-    return ["mode", "wave"].includes(field);
+    return ["mode", "wave", "map", "skin"].includes(field);
   }
   const key = input.dataset.slot;
   if (!key) return false;
@@ -208,7 +211,7 @@ export function changeLab(g, s, input) {
     input.value = slot.level;
   } else if (input.value) slot.modules[key] = input.value;
   else delete slot.modules[key];
-  return false;
+  return key !== "level";
 }
 
 function makeSeed(g, s) {

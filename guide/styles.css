@@ -1123,3 +1123,43 @@ dialog::backdrop {
 .scenario-list {
   margin-bottom: 15px;
 }
+
+/* Shared native artwork; reserve dimensions while decoding. */
+.game-portrait { display:block; width:100%; height:100%; object-fit:contain; flex:none; }
+.game-portrait[data-art-state="loading"], .game-portrait[data-art-state="drawing"] { background:#dce4d5; border-radius:6px; }
+.game-portrait[data-art-state="error"] { background:repeating-linear-gradient(135deg,#e7e4da 0 6px,#d5cfc4 6px 12px); border:1px dashed #9b8476; border-radius:6px; }
+.game-image { object-fit:contain; flex:none; }
+.illustrated-link { display:inline-flex; align-items:center; gap:6px; text-align:left; vertical-align:middle; max-width:100%; }
+.illustrated-link .game-portrait,.illustrated-link .blueprint-art { width:38px; height:38px; }
+.drop-item { display:flex; align-items:center; gap:5px; margin:2px 0; white-space:nowrap; }
+.reward-art { display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 9px; }
+.reward-art span { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+.ico { vertical-align:-.12em; font-size:1.1em; }
+.rank-art { width:34px; height:34px; vertical-align:middle; }
+.blueprint-recipe { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+.blueprint-recipe .blueprint-art { width:54px; height:54px; }
+.skin-gallery { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 16px; }
+.skin-sample { display:grid; justify-items:center; width:86px; padding:6px; border:1px solid var(--line); background:#edf1e7; border-radius:8px; }
+.skin-sample .game-portrait { width:64px; height:64px; }
+.skin-sample small { text-align:center; }
+.mission:has(.mission-unit) { grid-template-columns:48px minmax(0,1fr) auto; gap:3px 8px; align-items:center; }
+.mission-unit { grid-column:1; grid-row:1/3; width:48px; height:48px; }
+.mission:has(.mission-unit) > b,.mission:has(.mission-unit) > small { grid-column:2; }
+.mission:has(.mission-unit) > svg { grid-column:3; }
+.slot-art { display:grid; place-items:center; height:68px; margin:3px 0; border-radius:6px; background:#e2e9d9; }
+.slot-art .game-portrait { width:68px; height:68px; }
+.empty-slot { font-size:11px; color:var(--muted); }
+.slot-settings .mod-art,.resource-label .game-image { width:32px; height:32px; }
+.resource-label { display:flex; align-items:center; gap:4px; min-height:32px; }
+.lab-visuals { display:flex; align-items:stretch; flex-wrap:wrap; gap:12px; margin-top:12px; }
+.map-sample { display:flex; align-items:center; gap:8px; margin:0; background:#edf1e7; border-radius:8px; padding:6px; }
+.map-art { width:100px; height:80px; object-fit:contain; }
+.lab-skin-sample { display:flex; flex-wrap:wrap; align-items:center; gap:6px; background:#edf1e7; border-radius:8px; padding:6px; }
+.lab-skin-sample .game-portrait { width:64px; height:64px; }
+@media(max-width:560px) { .illustrated-link .game-portrait,.illustrated-link .blueprint-art { width:32px; height:32px; } .map-sample,.lab-skin-sample { flex:1 1 100%; } }
+
+.rail nav a .ico { font-size:18px; }
+.note .mod-art,.muted .mod-art { width:28px; height:28px; vertical-align:middle; }
+.rank-visual { display:inline-flex; flex-direction:column; align-items:center; vertical-align:middle; gap:2px; margin-right:6px; }
+.guide-rank-stars { display:block; flex:none; height:14px; width:calc(var(--rank-count) * 14px); background:var(--rank-sheet) 0 calc(var(--rank-row) * -14px) / 70px 84px no-repeat; image-rendering:pixelated; }
+@media(max-width:800px) { .rail nav a .ico { font-size:15px; } }

@@ -22,29 +22,100 @@ export const cash = (r) =>
   [r.money && fmt(r.money) + " เหรียญ", r.diamonds && fmt(r.diamonds) + " เพชร"]
     .filter(Boolean)
     .join(" · ") || "—";
-export function portrait(g, category, id) {
-  if (category === "tower") {
-    const base = g.baseOf(id);
-    if (g.BLUEPRINTS[base])
-      return (
-        '<img class="tower-art" src="' +
-        esc(g.blueprintArt(base)) +
-        '" alt="" loading="lazy">'
-      );
-    return '<span class="no-art" aria-hidden="true">⌖</span>';
-  }
-  const art = g.ZOMBIE_ART[id];
-  if (!art) return "";
-  return (
-    '<span aria-hidden="true" class="enemy-art" style="--row:' +
-    Math.floor(art.row / 4) +
-    ";--col:" +
-    (art.row % 4) +
-    ";--atlas:url(" +
-    g.root +
-    'assets/art/outpost-zombies.webp)"></span>'
-  );
+// Use the game's renderer and exact revision, not a blueprint in place of a unit.
+export function portrait(g, category, id, skin = "default") {
+  const available = category === "tower"
+    ? g.SKIN_DATABASE[id]?.some(s => s.id === skin)
+    : g.zombieSkinsFor(id).includes(skin);
+  const requested = skin;
+  if (!available) skin = "default";
+  const hint = requested === skin ? "" : ' title="สกินนี้ไม่มีสำหรับตัวละครนี้ · ใช้สกินปกติ"';
+  return `<canvas class="game-portrait" width="128" height="128" data-portrait="${esc(category)}" data-unit="${esc(id)}" data-skin="${esc(skin)}" data-art-state="loading" aria-hidden="true"${hint}></canvas>`;
 }
+const cache = new WeakMap();
+async function renderPortrait(g, kind, id, skin) {
+  let images = cache.get(g);
+  if (!images) cache.set(g, images = new Map());
+  const key = [kind,id,skin].join("/");
+  if (!images.has(key)) {
+    const job = (async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 128;
+      const ctx = canvas.getContext("2d");
+      if (kind === "tower") {
+        await g.loadTowerSprites(skin);
+        const tower = new g.Tower(0, 0, id);
+        ctx.translate(64, 64);
+        ctx.scale(1.85, 1.85);
+        // Obsidian is an intentional native procedural skin.
+        if (skin !== "obsidian" && !g.towerAtlasReady(id, skin))
+          throw Error("Current tower artwork unavailable");
+        g.drawTowerUnit(ctx, tower, -.32, skin);
+      } else {
+        await g.loadZombieSprites(skin);
+        const cfg = g.ENEMY_BASE[id];
+        if (!g.drawOutpostZombie(ctx, {
+          preview: true, subtype: id, isBoss: id.startsWith("boss_"),
+          x: 64, y: 64, moveType: cfg.type, attackMode: cfg.attackMode,
+          hp: 1, maxHp: 1, aimAngle: Math.PI, animTime: 0,
+        }, id, skin)) throw Error("Current zombie artwork unavailable");
+      }
+      return canvas;
+    })();
+    images.set(key, job);
+    job.catch(() => images.delete(key));
+  }
+  return images.get(key);
+}
+export function hydratePortraits(g, scope = document) {
+  for (const canvas of scope.querySelectorAll('canvas[data-portrait][data-art-state="loading"]')) {
+    canvas.dataset.artState = "drawing";
+    const { portrait: kind, unit: id, skin } = canvas.dataset;
+    renderPortrait(g, kind, id, skin).then(image => {
+      if (!canvas.isConnected) return;
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      canvas.dataset.artState = "ready";
+    }, () => {
+      if (!canvas.isConnected) return;
+      canvas.dataset.artState = "error";
+      canvas.title = "โหลดภาพเกมไม่ได้";
+      canvas.removeAttribute("aria-hidden");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", canvas.title);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#67584c";
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("โหลดภาพ", 64, 58);
+      ctx.fillText("ไม่ได้", 64, 83);
+    });
+  }
+}
+export const gameIcon = (g, name) => g.icon(name);
+export const imageArt = (src, cls = "", alt = "") =>
+  `<img class="game-image ${esc(cls)}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+export const blueprintArt = (g, id) => imageArt(g.blueprintArt(g.baseOf(id)), "blueprint-art");
+export const moduleArt = (g, id) => imageArt(g.root + "assets/art/modules/" + id + ".webp", "mod-art");
+export function rankArt(g, rank) {
+  // Same sprite coordinates as the game's rank badge: winged rainbow
+  // stars occupy the final three rows of the original 5 x 6 atlas.
+  const count = rank.tier === "rainbow" ? rank.stars + 2 : rank.stars;
+  const row = rank.tier === "rainbow" ? count : ({gold:0,blue:1,purple:2})[rank.tier] ?? 0;
+  return `<span class="rank-visual">${imageArt(g.root + "assets/art/ranks/" + rank.insignia + ".png","rank-art")}<span class="guide-rank-stars" aria-hidden="true" style="--rank-count:${count};--rank-row:${row};--rank-sheet:url('${esc(g.root)}assets/art/ranks/rank-stars.png')"></span></span>`;
+}
+export const rewardArt = (g, r, challenge = false) => {
+  const items = [
+    r.money && `<span>${gameIcon(g, challenge ? "challenge-coin" : "coin")} ${fmt(r.money)} เหรียญ</span>`,
+    r.diamonds && `<span>${gameIcon(g, challenge ? "challenge-gem" : "gem")} ${fmt(r.diamonds)} เพชร</span>`,
+  ].filter(Boolean);
+  return items.length ? '<span class="reward-art">' + items.join("") + '</span>' : "—";
+};
+export const skinGallery = (g, kind, id) => {
+  const skins = kind === "tower" ? g.SKIN_DATABASE[id] : g.zombieSkinsFor(id).map(id => ({id, name: id === "default" ? "ฐานป่าสน" : id === "Songkran" ? "สงกรานต์" : id}));
+  return '<h3>สกินในเกม</h3><div class="skin-gallery">' + skins.map(s =>
+    `<div class="skin-sample">${portrait(g,kind,id,s.id)}<small>${esc(s.name)}</small></div>`
+  ).join("") + '</div>';
+};
 const icons = {
   home: "M3 10 12 3l9 7 M5 9v12h5v-7h4v7h5V9",
   waves: "M3 18h4v-4h5V9h5V5h4",
@@ -82,22 +153,15 @@ export function title(tag, heading, description = "") {
     "</header>"
   );
 }
-export const info = (label, value) =>
+export const info = (label, value, symbol = "") =>
   '<div class="stat"><small>' +
-  esc(label) +
+  symbol + (symbol ? " " : "") + esc(label) +
   "</small><strong>" +
   esc(value) +
   "</strong></div>";
-export function unitLink(g, kind, id) {
-  const text =
-    kind === "tower" ? g.towerName(id) : g.ENEMY_BASE[id]?.name || id;
-  return (
-    '<button class="inline" data-' +
-    kind +
-    '="' +
-    esc(id) +
-    '">' +
-    esc(text) +
-    "</button>"
-  );
+export function unitLink(g, kind, id, blueprint = false) {
+  const text = kind === "tower" ? g.towerName(id) : g.ENEMY_BASE[id]?.name || id;
+  return '<button class="inline illustrated-link" data-' + kind + '="' +
+    esc(id) + '">' + (blueprint ? blueprintArt(g, id) : portrait(g, kind, id)) +
+    '<span>' + esc(text) + '</span></button>';
 }

@@ -34,6 +34,9 @@ export async function loadGame(version) {
     "render/zombieSkins/index",
     "systems/balanceSave",
     "systems/gachaSave",
+    "render/outpostSprites",
+    "entities/Tower",
+    "ui/gameIcons",
   ];
   const api = Object.assign(
     {},

@@ -47,4 +47,5 @@ jobs:
         with:
           name: preview-browser-checks
           path: .qa-browser/
+          include-hidden-files: true
           if-no-files-found: ignore
