@@ -28,12 +28,22 @@ async function geometry(page) {
     };
     const root=document.scrollingElement;
     const content=document.querySelector("#section-scroll");
+    const header=document.querySelector("#section-head");
+    const headerRect=header.getBoundingClientRect();
+    const clippedControls=[...header.querySelectorAll("input, select, button")].filter(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left<headerRect.left-1||r.right>headerRect.right+1||
+        r.top<headerRect.top-1||r.bottom>headerRect.bottom+1;
+    }).map(el=>el.name||el.id||el.textContent.trim());
     return {
       rail:rect(".rail"),bar:rect(".bar"),header:rect("#section-head"),content:rect("#section-scroll"),
       root:[scrollX,scrollY,root.scrollLeft,root.scrollTop],
       body:[document.body.scrollLeft,document.body.scrollTop],
       width:innerWidth,height:innerHeight,rootWidth:root.scrollWidth,rootHeight:root.scrollHeight,
       contentOverflow:content.scrollWidth-content.clientWidth,
+      headerOverflow:header.scrollWidth-header.clientWidth,
+      headerVerticalOverflow:header.scrollHeight-header.clientHeight,
+      clippedControls,
     };
   });
 }
@@ -41,7 +51,11 @@ function checkRoot(g, label) {
   assert.deepEqual(g.root,[0,0,0,0],label+" root scroll");
   assert.deepEqual(g.body,[0,0],label+" body scroll");
   assert.ok(g.rootWidth<=g.width+1 && g.rootHeight<=g.height+1,label+" root overflow "+JSON.stringify(g));
-  assert.ok(g.content[3]>30,label+" no usable content area");
+  assert.ok(g.bar[3]<=46,label+" oversized breadcrumb "+g.bar[3]);
+  assert.ok(g.header[3]<=(g.width>=1180?100:124),label+" oversized pinned header "+g.header[3]);
+  assert.ok(g.content[3]>=g.height*.58,label+" less than 58% of viewport available for content "+JSON.stringify(g));
+  assert.ok(g.headerOverflow<=2&&g.headerVerticalOverflow<=2,label+" header scroll/overflow "+JSON.stringify(g));
+  assert.deepEqual(g.clippedControls,[],label+" clipped header controls");
   assert.ok(g.contentOverflow<=1,label+" hidden horizontal content overflow "+g.contentOverflow);
   assert.ok(g.rail[0]>=0 && g.rail[1]>=0 && g.bar[1]>=0 && g.content[1]+g.content[3]<=g.height+1,label+" outside viewport");
 }
@@ -76,6 +90,7 @@ try {
           await page.goto(base+"/#rewards");
           await page.waitForSelector("#section-head .section-title");
           await page.waitForFunction(()=>document.body.dataset.ready==="ready");
+          await page.evaluate(async()=>{await document.fonts.ready;});
           await page.evaluate(()=>document.querySelectorAll("#section-scroll details").forEach(d=>d.open=true));
           const initial=await geometry(page);
           checkRoot(initial,label);
@@ -103,6 +118,8 @@ try {
           }
           await navigate(page,"waves/60/campaign");
           const wave=await geometry(page);checkRoot(wave,label+" waves");
+          if(viewport.width===1180||viewport.width===390)
+            await page.screenshot({path:".qa-browser/compact-waves-"+engine+"-"+viewport.width+".png"});
           const waveTable=page.locator("#section-scroll .table-wrap").first();
           await waveTable.evaluate(e=>e.scrollIntoView({block:"center"}));
           const prior=await state(page,"#section-scroll");
@@ -124,6 +141,11 @@ try {
             }
           }
           await navigate(page,"towers");
+          checkRoot(await geometry(page),label+" towers");
+          if(viewport.width===1180||viewport.width===390) {
+            await page.waitForFunction(()=>[...document.querySelectorAll(".unit-card canvas")].every(c=>c.dataset.artState==="ready"));
+            await page.screenshot({path:".qa-browser/compact-towers-"+engine+"-"+viewport.width+".png"});
+          }
           await page.locator("[data-tower=normal]").first().click();
           const close=await page.locator("#close-detail").boundingBox();
           const detailHeader=await page.locator(".detail-bar").boundingBox();
@@ -146,11 +168,19 @@ try {
           checkRoot(await geometry(page),label+" acquisition");
           assert.ok(await page.locator("[data-acquisition]").count());
           await navigate(page,"enemies");
+          checkRoot(await geometry(page),label+" enemies");
           assert.equal((await state(page,"#section-scroll")).y,0,label+" route did not reset");
           await page.waitForFunction(()=>[...document.querySelectorAll(".unit-card canvas")].every(c=>c.dataset.artState==="ready"));
           assert.deepEqual(errors,[],label+" page errors");
           await page.screenshot({path:".qa-browser/scroll-"+engine+"-"+viewport.width+"x"+viewport.height+".png"});
-          console.log(label+" independent shell, menu, table, content and modal scroll passed");
+          await navigate(page,"drops");
+          checkRoot(await geometry(page),label+" drops");
+          await navigate(page,"home");
+          checkRoot(await geometry(page),label+" home");
+          await page.evaluate(()=>{location.hash="search/glacial";});
+          await page.waitForFunction(()=>document.querySelector("#crumb")?.textContent==="ค้นหา");
+          checkRoot(await geometry(page),label+" search");
+          console.log(label+" compact headers and independent shell, menu, table, content and modal scroll passed");
         } finally { await page.close(); }
       }
     } finally { await browser.close(); }
