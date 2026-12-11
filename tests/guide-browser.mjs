@@ -155,7 +155,18 @@ try {
   assert.equal(seeded.placed_towers[0].modules.utility, "optics");
   assert.equal(seeded.skins.equipped.glacial_core, "Songkran");
   assert.equal(seeded.map_theme.equipped, "Songkran");
-  await page.addLocatorHandler(page.frameLocator("iframe").locator("#mechanicTipCloseBtn"), async button => button.click());
+  // A high-wave fresh save can queue several lessons. The native game shows
+  // the next lesson synchronously on dismissal, reusing the same button.
+  // Drain the queue before Playwright waits for the locator to disappear.
+  await page.addLocatorHandler(
+    page.frameLocator("iframe").locator("#mechanicTipCloseBtn"),
+    async (button) => {
+      for (let n = 0; n < 10 && (await button.isVisible()); n++) {
+        await button.click();
+      }
+      assert.equal(await button.isVisible(), false, "Mechanic tip queue did not close");
+    },
+  );
   await frame.locator("#startWaveBtn").click();
   await frame.waitForFunction(
     () =>
