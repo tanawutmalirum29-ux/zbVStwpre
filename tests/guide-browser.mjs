@@ -357,6 +357,8 @@ try {
       const set=(patch)=>{
         const row={...structuredClone(seed),...patch};
         delete row._campaignRevision;
+        // Native saved-team saves require stable IDs for all assigned towers.
+        if(row.saved_teams) row.placed_towers.forEach((t,i)=>{t.id??="probe-active-"+i;});
         localStorage.setItem(key,JSON.stringify(row));
       };
       const reach=[];
@@ -366,6 +368,16 @@ try {
         const after=await api.getState();
         reach.push({id:grant.id,expected:grant.count,received:before.towerInventory[grant.id]||0,again:after.towerInventory[grant.id]||0});
       }
+      const parked=[];
+      if(g.progression.savedTeams) {
+        for(const grant of g.progression.gates.filter(x=>x.timing==="reach")) {
+          const book=structuredClone(seed.saved_teams);
+          book.teams.find(t=>t.id!==book.active&&t.unlocked).towers=[{id:"probe-parked",type:grant.id,level:1,slotIndex:0,totalInvest:0}];
+          set({wave:grant.wave,best_wave:grant.wave,run_best_wave:grant.wave,tower_inventory:{normal:3},saved_teams:book});
+          const state=await api.getState();
+          parked.push({id:grant.id,received:state.towerInventory[grant.id]||0});
+        }
+      }
       set({wave:5,best_wave:5,run_best_wave:5,placed_towers:[{type:"normal",level:1,slotIndex:0,totalInvest:0}]});
       const encounter=await api.startWave();
       const first=await api.completeWave(encounter.encounterId);
@@ -373,10 +385,15 @@ try {
       const repeated=await api.completeWave(practice.encounterId);
       const p=g.progression.prestige;
       set({wave:p.wave,best_wave:p.wave,run_best_wave:p.wave,money:900,diamonds:11,claimed_first_clears:{5:true},blueprints:{normal:7},placed_towers:[{type:"normal",level:3,slotIndex:0,totalInvest:100}]});
+      if(g.progression.savedTeams) {
+        const row=JSON.parse(localStorage.getItem(key));
+        row.saved_teams.teams.find(t=>t.id!==row.saved_teams.active&&t.unlocked).towers=[{id:"probe-parked-prestige",type:"normal",level:1,slotIndex:0,totalInvest:0}];
+        localStorage.setItem(key,JSON.stringify(row));
+      }
       const eligibility=await api.getPrestige();
       const reborn=await api.prestige();
       const speed=await api.getPrestige();
-      return {verified:g.progression.verified,starter:{money:starter.money,diamonds:starter.diamonds,inventory:starter.towerInventory},expectedStarter:g.progression.starter,reach,first:{diamonds:first.firstClearDiamonds,tower:first.supplyTower},repeated:{diamonds:repeated.firstClearDiamonds,tower:repeated.supplyTower},eligibility,reborn:{wave:reborn.state.wave,money:reborn.state.money,diamonds:reborn.state.diamonds,blueprints:reborn.state.playerData.blueprints,claims:reborn.state.playerData.claimedFirstClears,multiplier:reborn.moneyMultiplier,inventory:reborn.state.towerInventory},speed:speed.maxBattleSpeed};
+      return {verified:g.progression.verified,savedTeams:g.progression.savedTeams,parked,parkedAfter:JSON.parse(localStorage.getItem(key)).saved_teams?.teams.flatMap(t=>t.towers||[]).length,starter:{money:starter.money,diamonds:starter.diamonds,inventory:starter.towerInventory},expectedStarter:g.progression.starter,reach,first:{diamonds:first.firstClearDiamonds,tower:first.supplyTower},repeated:{diamonds:repeated.firstClearDiamonds,tower:repeated.supplyTower},eligibility,reborn:{wave:reborn.state.wave,money:reborn.state.money,diamonds:reborn.state.diamonds,blueprints:reborn.state.playerData.blueprints,claims:reborn.state.playerData.claimedFirstClears,multiplier:reborn.moneyMultiplier,inventory:reborn.state.towerInventory},speed:speed.maxBattleSpeed};
     },"/upstream/"+sha+"/");
     assert.equal(report.verified,true);
     assert.equal(report.starter.inventory.normal,3);
@@ -394,7 +411,12 @@ try {
     assert.equal(report.reborn.diamonds,11);
     assert.equal(report.reborn.blueprints.normal,7);
     assert.equal(report.reborn.claims["5"],true);
-    assert.equal(report.reborn.inventory.normal,4);
+    assert.equal(report.reborn.inventory.normal,report.savedTeams?5:4);
+    if(report.savedTeams) {
+      assert.equal(report.parked.length,report.reach.length);
+      for(const grant of report.parked) assert.equal(grant.received,0,grant.id+" must count towers parked in inactive teams");
+      assert.equal(report.parkedAfter,0,"Prestige must return parked towers too");
+    }
     assert.equal(report.reborn.multiplier,1.05);
     assert.equal(report.speed,2);
     console.log("Native API agrees with starter, conditional supplies, first clear and Rebirth guide.");
