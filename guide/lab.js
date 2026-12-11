@@ -382,6 +382,15 @@ export async function sessionDocument(g, s, token, signal) {
   const base = doc.createElement("base");
   base.href = root;
   const seed = makeSeed(g, s);
+  const team = seed.placed_towers;
+  // Native challenges borrow only unassigned inventory in saved-team builds.
+  // Seed the disposable campaign with free stock, then let the native challenge
+  // API place the requested roster (also works with pre-team revisions).
+  if (s.mode !== "campaign") {
+    seed.placed_towers = [];
+    for (const tower of team)
+      seed.tower_inventory[tower.type] = (seed.tower_inventory[tower.type] || 0) + 1;
+  }
   const storage = doc.createElement("script");
   storage.textContent =
     "(" +
@@ -397,7 +406,7 @@ export async function sessionDocument(g, s, token, signal) {
   const config = {
     root,
     mode: s.mode,
-    team: seed.placed_towers,
+    team,
     token,
     origin: location.origin,
   };
