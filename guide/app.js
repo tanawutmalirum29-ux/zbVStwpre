@@ -18,6 +18,8 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const main = $("content"),
+  sectionHead = $("section-head"),
+  sectionScroll = $("section-scroll"),
   dialog = $("detail"),
   session = $("session"),
   version = $("version");
@@ -59,6 +61,28 @@ function readRoute() {
     hasWave: /^\d+$/.test(a),
   };
 }
+// Keep the application chrome outside all content scroll regions.
+function renderPage(markup, keepScroll = false) {
+  const top = keepScroll ? sectionScroll.scrollTop : 0;
+  const openScenario = keepScroll && !!sectionScroll.querySelector(".scenario-list[open]");
+  const active = document.activeElement;
+  let focusSelector;
+  if (keepScroll && main.contains(active)) {
+    if (active.dataset.field) focusSelector = '[data-field="' + CSS.escape(active.dataset.field) + '"]';
+    if (active.dataset.slot) focusSelector = '[data-position="' + CSS.escape(active.closest("[data-position]").dataset.position) + '"] [data-slot="' + CSS.escape(active.dataset.slot) + '"]';
+  }
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  const fragment = template.content;
+  sectionHead.replaceChildren();
+  while (fragment.firstElementChild?.matches(".section-title, .filters, .wave-form"))
+    sectionHead.append(fragment.firstElementChild);
+  sectionScroll.replaceChildren(fragment);
+  if (openScenario) sectionScroll.querySelector(".scenario-list")?.setAttribute("open","");
+  if (focusSelector) main.querySelector(focusSelector)?.focus({preventScroll:true});
+  sectionScroll.scrollTop = top;
+  sectionScroll.scrollLeft = 0;
+}
 function render() {
   if (!g) return;
   route = readRoute();
@@ -76,11 +100,16 @@ function render() {
       if (a.dataset.nav === page) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
-  if (page === "home") main.innerHTML = home(g);
-  else if (page === "waves") main.innerHTML = waves(g, wave, mode);
-  else if (page === "rewards") main.innerHTML = rewards(g);
-  else if (page === "lab") main.innerHTML = labPage(g, lab);
-  else main.innerHTML = catalog(g, page, page === "search" ? query : "");
+  const sameRoute = previousHash === location.hash;
+  const currentQuery = sameRoute ? $("filter")?.value : undefined;
+  const currentFilter = sameRoute ? $("kind-filter")?.value : undefined;
+  let markup;
+  if (page === "home") markup = home(g);
+  else if (page === "waves") markup = waves(g, wave, mode);
+  else if (page === "rewards") markup = rewards(g);
+  else if (page === "lab") markup = labPage(g, lab);
+  else markup = catalog(g, page, currentQuery ?? (page === "search" ? query : ""), currentFilter ?? "");
+  renderPage(markup, sameRoute);
   hydratePortraits(g, main);
   document.body.dataset.ready = "ready";
   previousHash = location.hash;
@@ -197,10 +226,10 @@ async function sync() {
         "เชื่อมต่อไม่ได้",
         "กดตรวจข้อมูลเกมล่าสุดเพื่อลองอีกครั้ง",
       );
-      main.innerHTML =
+      renderPage(
         '<section class="empty"><h1>เปิดข้อมูลเกมยังไม่ได้</h1><p>' +
         esc(error.message) +
-        '</p><button class="primary" data-retry>ลองอีกครั้ง</button></section>';
+        '</p><button class="primary" data-retry>ลองอีกครั้ง</button></section>');
     }
   } finally {
     checking = false;
@@ -216,13 +245,14 @@ async function openRun() {
   frame.allowFullscreen = true;
   const token = crypto.randomUUID();
   const controller = new AbortController();
-  run = { frame, token, controller };
+  run = { frame, token, controller, scrollTop: sectionScroll.scrollTop };
+  main.hidden = true;
   session.hidden = false;
   session.dataset.state = "loading";
   session.innerHTML =
     '<div class="run-head"><div><h2>สนามทดสอบ</h2><p id="run-state" role="status">กำลังเปิดเกม…</p></div><button data-end-run>ปิดสนาม</button></div>';
   session.append(frame);
-  session.scrollIntoView({ behavior: "instant", block: "start" });
+  session.querySelector("[data-end-run]").focus({ preventScroll: true });
   try {
     const html = await sessionDocument(
       g,
@@ -242,10 +272,13 @@ async function openRun() {
   }
 }
 function endRun() {
+  const wasRunning = Boolean(run);
+  const top = run?.scrollTop;
   run?.controller.abort();
   run = null;
   session.replaceChildren();
   session.hidden = true;
+  main.hidden = false;
   if (pending) {
     const next = pending;
     pending = null;
@@ -255,6 +288,10 @@ function endRun() {
       "main · " + g.version.sha.slice(0, 7),
       "อัปเดตข้อมูลแล้ว",
     );
+  }
+  if (wasRunning) {
+    main.querySelector("#lab-form button.primary")?.focus({ preventScroll: true });
+    sectionScroll.scrollTop = top;
   }
 }
 window.addEventListener("message", (event) => {
@@ -275,20 +312,34 @@ window.addEventListener("message", (event) => {
 function showDetail(kind, id, level = 1) {
   if (!Object.hasOwn(kind === "tower" ? g.TOWER_TYPES : g.ENEMY_BASE, id))
     return;
+  const body = $("detail-content");
+  const same = dialog.open && profile?.kind === kind && profile?.id === id;
+  const top = same ? body.scrollTop : 0;
   profile = { kind, id };
-  $("detail-content").innerHTML = detail(g, kind, id, level);
-  hydratePortraits(g, $("detail-content"));
+  const template = document.createElement("template");
+  template.innerHTML = detail(g, kind, id, level);
+  const fragment = template.content;
+  $("detail-title").replaceChildren(fragment.firstElementChild);
+  body.replaceChildren(fragment);
   if (!dialog.open) dialog.showModal();
+  body.scrollTop = top;
+  hydratePortraits(g, dialog);
 }
 document.addEventListener("click", (event) => {
   const btn = event.target.closest("button,a");
   if (!btn) return;
+  if (btn.matches(".skip")) {
+    event.preventDefault();
+    (main.hidden ? session.querySelector("[data-end-run]") : sectionScroll)?.focus({preventScroll:true});
+    return;
+  }
   if (btn.hasAttribute("data-retry")) sync();
   if (btn.hasAttribute("data-end-run")) endRun();
   if (btn.dataset.scenario) {
     applyScenario(g, lab, btn.dataset.scenario);
     render();
-    $("lab-form").scrollIntoView({ block: "start" });
+    const form = $("lab-form");
+    sectionScroll.scrollTop += form.getBoundingClientRect().top - sectionScroll.getBoundingClientRect().top;
   }
   if (btn.dataset.tower) showDetail("tower", btn.dataset.tower);
   if (btn.dataset.enemy) showDetail("enemy", btn.dataset.enemy);
@@ -318,6 +369,7 @@ document.addEventListener("submit", (event) => {
 document.addEventListener("input", (event) => {
   if (event.target.id === "filter") {
     $("results").innerHTML = catalogResults(g, route.page, event.target.value, $("kind-filter")?.value);
+    sectionScroll.scrollTop = 0;
     hydratePortraits(g, $("results"));
   }
 });
@@ -325,6 +377,7 @@ document.addEventListener("change", (event) => {
   const input = event.target;
   if (input.id === "kind-filter") {
     $("results").innerHTML = catalogResults(g, route.page, $("filter").value, input.value);
+    sectionScroll.scrollTop = 0;
     hydratePortraits(g, $("results"));
   }
   if (input.id === "tower-level")
@@ -340,7 +393,8 @@ window.addEventListener("hashchange", () => {
   if (dialog.open) dialog.close();
   if (run) endRun();
   render();
-  window.scrollTo(0, 0);
+  sectionScroll.scrollTop = 0;
+  sectionScroll.scrollLeft = 0;
   main.focus({ preventScroll: true });
 });
 document.addEventListener("visibilitychange", () => {
