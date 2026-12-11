@@ -1,72 +1,30 @@
-name: Sync latest public game
+name: Live game compatibility
 on:
-  push:
-    branches: [main]
   schedule:
-    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'
-  repository_dispatch:
-    types: [game-updated]
+    - cron: '21 */6 * * *'
   workflow_dispatch:
 permissions:
-  contents: write
-concurrency:
-  group: preview-sync
-  cancel-in-progress: false
+  contents: read
 jobs:
-  sync:
-    if: github.ref == 'refs/heads/main'
+  read-main:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      PREVIEW_URL: ${{ vars.PREVIEW_URL }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: tanawutmalirum29-ux/ZombiesVsTowers
+          ref: main
+          path: .qa-game
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Resolve one exact upstream revision
-        id: game
-        run: node scripts/sync-game.mjs resolve
-      - name: Skip scheduled work when the deployed upstream is already verified
-        id: preflight
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the live game contract and admin sandbox
         env:
-          GAME_REF: ${{ steps.game.outputs.sha }}
-        run: node scripts/sync-game.mjs preflight
-      - name: Build and validate that revision
-        if: steps.preflight.outputs.needs_build == 'true'
-        env:
-          GAME_REF: ${{ steps.game.outputs.sha }}
-        run: npm run build && npm test
-      - name: Compare the actual deployed content
-        if: steps.preflight.outputs.needs_build == 'true'
-        id: deployed
-        env:
-          GAME_REF: ${{ steps.game.outputs.sha }}
-        run: node scripts/sync-game.mjs probe
-      - name: Install browser before accepting changed content
-        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Check all current artwork and responsive previews
-        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
-        run: npm run test:browser
-      - name: Commit the tested game revision for Cloudflare Git integration
-        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
-        env:
-          GAME_REF: ${{ steps.game.outputs.sha }}
-          CLOUDFLARE_DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
-        run: node scripts/sync-game.mjs publish
-      - name: Confirm the new images, colors and code are live
-        if: steps.preflight.outputs.needs_build == 'true' && steps.deployed.outputs.needs_deploy == 'true'
-        env:
-          GAME_REF: ${{ steps.game.outputs.sha }}
-        run: node scripts/sync-game.mjs verify
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: failed-preview-sync
-          path: |
-            .qa-browser/
-            dist/catalog.json
-          if-no-files-found: ignore
+          GUIDE_GAME_DIR: .qa-game
+        run: npm run test:guide

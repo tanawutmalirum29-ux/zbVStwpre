@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { mkdir } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright";
+
+if (!process.env.GUIDE_GAME_DIR)
+  throw Error("Set GUIDE_GAME_DIR to a checkout of ZombiesVsTowers");
+const game = resolve(process.env.GUIDE_GAME_DIR);
+const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+  cwd: game,
+  encoding: "utf8",
+}).trim();
+const upstream = (p) =>
+  import(pathToFileURL(join(game, "scr", p + ".js")).href);
+const [
+  { waveRoster },
+  { blueprintDrops },
+  { TOWER_TYPES },
+  { getChallengeDefinition },
+] = await Promise.all(
+  [
+    "systems/waveGenerator",
+    "data/blueprints",
+    "data/towerTypes",
+    "data/challenges",
+  ].map(upstream),
+);
+const server = spawn(process.execPath, ["scripts/serve.mjs"], {
+  env: { ...process.env, GUIDE_GAME_DIR: game, PORT: "0" },
+  stdio: ["ignore", "pipe", "inherit"],
+});
+let browser;
+try {
+  const [line] = await once(createInterface({ input: server.stdout }), "line");
+  const base = new URL(line.replace("Preview: ", "")).origin;
+  browser = await chromium.launch({
+    executablePath: process.env.PREVIEW_CHROMIUM || undefined,
+    args: ["--no-sandbox"],
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 850 },
+  });
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  await mkdir(".qa-browser", { recursive: true });
+  await page.goto(base);
+  await page.waitForFunction((sha) => document.body.dataset.sha === sha, sha);
+  await page.evaluate(() =>
+    localStorage.setItem("tvz_local_player", "sentinel-original-save"),
+  );
+  assert.match(await page.locator("main").innerText(), /สารานุกรมภาคสนาม/);
+  await page.screenshot({ path: ".qa-browser/guide-desktop.png" });
+  await page.locator("[data-wave-form] input").fill("60");
+  await page.locator("[data-wave-form] button").click();
+  const roster = waveRoster(60);
+  await page.waitForSelector(".wave-head");
+  assert.equal(await page.locator("tbody tr").count(), roster.length);
+  for (const enemy of roster) {
+    const row = page
+      .locator("tr")
+      .filter({ has: page.locator('[data-enemy="' + enemy.key + '"]') });
+    assert.equal(
+      await row.locator("td").nth(1).textContent(),
+      String(enemy.count),
+    );
+    for (const drop of blueprintDrops(enemy.key, 60))
+      assert.equal(
+        await row.locator('[data-tower="' + drop.type + '"]').count(),
+        1,
+      );
+  }
+  await page.locator("a[data-nav=towers]").click();
+  assert.equal(
+    await page.locator(".unit-card").count(),
+    Object.keys(TOWER_TYPES).length,
+  );
+  await page.locator("#filter").fill("glacial");
+  await page.locator("[data-tower=glacial_core]").first().click();
+  const hp = await page.locator("dialog .stat strong").first().textContent();
+  await page.locator("#tower-level").fill("2");
+  await page.locator("#tower-level").press("Tab");
+  assert.notEqual(
+    await page.locator("dialog .stat strong").first().textContent(),
+    hp,
+  );
+  await page.locator("#close-detail").click();
+  await page.locator("[data-nav=drops]").click();
+  await page.locator("#filter").fill("brute_ground");
+  assert.ok((await page.locator("tbody tr").count()) > 0);
+  await page.locator("tbody [data-enemy=brute_ground]").first().click();
+  assert.match(await page.locator("dialog").innerText(), /บ่อพิษ/);
+  await page.locator("#close-detail").click();
+  await page.locator("[data-nav=rewards]").click();
+  assert.ok((await page.locator(".mission").count()) > 0);
+  await page.goto(base + "/#lab/60/campaign");
+  await page
+    .locator('[data-position="0"] [data-slot=type]')
+    .selectOption("glacial_core");
+  await page.locator("[data-slot=level]").fill("3");
+  await page.locator("[data-slot=utility]").selectOption("optics");
+  await page.locator("[data-field=skin]").selectOption("Songkran");
+  await page.locator("[data-field=map]").selectOption("Songkran");
+  await page.locator("[data-field=coins]").fill("4567");
+  await page.locator("[data-field=sheets]").fill("12");
+  async function launch() {
+    await page.locator("#lab-form button.primary").click();
+    await page.waitForFunction(
+      () =>
+        ["ready", "error"].includes(
+          document.querySelector("#session").dataset.state,
+        ),
+      null,
+      { timeout: 65000 },
+    );
+    assert.equal(
+      await page.locator("#session").getAttribute("data-state"),
+      "ready",
+      await page.locator("#run-state").innerText(),
+    );
+    return page.frames().find((f) => f.parentFrame() === page.mainFrame());
+  }
+  let frame = await launch();
+  assert.equal(await frame.locator("#wave").textContent(), "60");
+  const seeded = await frame.evaluate(() =>
+    JSON.parse(localStorage.getItem("tvz_local_player")),
+  );
+  assert.equal(seeded.money, 4567);
+  assert.equal(seeded.blueprints.glacial_core, 12);
+  assert.equal(seeded.placed_towers[0].level, 3);
+  assert.equal(seeded.placed_towers[0].modules.utility, "optics");
+  assert.equal(seeded.skins.equipped.glacial_core, "Songkran");
+  assert.equal(seeded.map_theme.equipped, "Songkran");
+  await page.addLocatorHandler(page.frameLocator("iframe").locator("#mechanicTipCloseBtn"), async button => button.click());
+  await frame.locator("#startWaveBtn").click();
+  await frame.waitForFunction(
+    () =>
+      JSON.parse(localStorage.getItem("tvz_local_player")).active_wave?.wave ===
+      60,
+  );
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("tvz_local_player")),
+    "sentinel-original-save",
+  );
+  await page.locator("[data-end-run]").click();
+  for (const mode of ["one_tower", "no_upgrade", "speedrun"]) {
+    await page.locator("[data-field=mode]").selectOption(mode);
+    await page.locator("[data-field=wave]").fill("10");
+    await page.locator("[data-field=wave]").press("Tab");
+    assert.equal(await page.locator("[data-slot=level]").isDisabled(), true);
+    if (mode === "one_tower")
+      assert.equal(await page.locator("[data-slot=type]:enabled").count(), 1);
+    frame = await launch();
+    assert.equal(
+      await frame.locator("body").getAttribute("data-mode"),
+      "challenge",
+    );
+    const live = await frame.evaluate(
+      async (root) => {
+        const { api } = await import(root + "scr/systems/api.js");
+        return api.getState();
+      },
+      base + "/upstream/" + sha + "/",
+    );
+    assert.equal(live.playerData.challengeSession.id, mode);
+    assert.equal(live.wave, 10);
+    assert.equal(live.placedTowers[0].type, "glacial_core");
+    assert.equal(live.placedTowers[0].level, 1);
+    assert.equal(live.money, getChallengeDefinition(mode, 10).startingMoney);
+    await page.locator("[data-end-run]").click();
+  }
+  await page.locator("[data-nav=home]").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: ".qa-browser/guide-mobile.png" });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  // Change the reported game revision and one registry export while continuing
+  // to serve the exact same guide HTML, JS and CSS. No build or deployment occurs.
+  const next = (sha.startsWith("a") ? "b" : "a").repeat(40);
+  const nextPath = "/upstream/" + next + "/",
+    currentPath = "/upstream/" + sha + "/";
+  await page.route("**" + nextPath + "**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(
+      nextPath,
+      currentPath,
+    );
+    if (path.endsWith("/ui/towerLabels.js")) {
+      await route.fulfill({
+        contentType: "text/javascript",
+        body:
+          'export * from "' +
+          path +
+          '";import { towerName as original } from "' +
+          path +
+          '";export const towerName=id=>id==="normal"?"Live revision tower":original(id);',
+      });
+    } else
+      await route.fulfill({
+        response: await route.fetch({ url: base + path }),
+      });
+  });
+  let offline = false;
+  await page.route("**/api/game-version", (r) =>
+    offline
+      ? r.fulfill({ status: 503, body: "offline" })
+      : r.fulfill({ json: { sha: next } }),
+  );
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await page.waitForFunction((sha) => document.body.dataset.sha === sha, next);
+  await page.locator("[data-nav=towers]").click();
+  assert.equal(
+    await page.locator("[data-tower=normal] b").textContent(),
+    "Live revision tower",
+  );
+  offline = true;
+  await page.locator("#refresh").click();
+  await page.waitForSelector("#version[data-state=stale]");
+  assert.equal(await page.locator("body").getAttribute("data-sha"), next);
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("tvz_local_player")),
+    "sentinel-original-save",
+  );
+  assert.deepEqual(problems, []);
+  console.log(
+    "Live guide, all three arena modes, isolated save, responsive view and revision change passed.",
+  );
+} finally {
+  await browser?.close();
+  server.kill();
+}

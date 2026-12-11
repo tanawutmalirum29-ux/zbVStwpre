@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1411">
+  <meta name="description" content="ดูหน่วย สกิน และการต่อสู้จาก Zombies vs Towers แยกข้อมูลที่ใช้จริงและคลังเก่าอย่างชัดเจน">
+  <title>ZVT • Field Archive</title>
+  <link rel="icon" href="./game/assets/art/favicon.png">
+  <link rel="stylesheet" href="./game/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="./game/assets/icons.css">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./game-visuals.css">
+</head>
+<body data-view="lab">
+  <header class="top">
+    <a class="brand" href="/" aria-label="กลับสารานุกรมภาคสนาม">
+      <span class="brand-mark"><i class="ico i-target" aria-hidden="true"></i></span>
+      <span>ZVT<span class="brand-sub">ARCHIVE ↗</span></span>
+    </a>
+    <nav class="view-switch" aria-label="รูปแบบการดู">
+      <button type="button" data-view="focus" aria-pressed="false"><i class="ico i-target" aria-hidden="true"></i><span>ดูทีละรายการ</span></button>
+      <button type="button" data-view="lab" aria-pressed="true"><i class="ico i-play" aria-hidden="true"></i><span>สนามทดลอง</span></button>
+      <button type="button" data-view="overview" aria-pressed="false"><i class="ico i-grid" aria-hidden="true"></i><span>ภาพรวม</span></button>
+    </nav>
+    <div class="source-meta"><a class="source-link" href="https://github.com/tanawutmalirum29-ux/ZombiesVsTowers" target="_blank" rel="noopener"><span class="signal" aria-hidden="true"></span>เกมต้นฉบับ <span aria-hidden="true">↗</span></a><small id="sourceCompact" class="source-compact"></small><small id="syncStatus" class="sync-status" role="status" data-state="checking">กำลังตรวจรุ่น…</small></div>
+  </header>
+
+  <main id="top" class="workspace">
+    <section class="hero">
+      <div class="eyebrow">ZOMBIES VS TOWERS / FIELD INTELLIGENCE</div>
+      <h1>ทุกรายละเอียด<br><em>จากสนามจริง</em></h1>
+      <p>คลังภาพตามรุ่นที่บันทึกไว้ เปิดสารานุกรมภาคสนามเพื่อดูข้อมูลจาก main ล่าสุด</p>
+      <div id="summary" class="summary">กำลังโหลดข้อมูลเกม…</div>
+      <small id="source"></small>
+    </section>
+
+    <div id="error" hidden role="alert"></div>
+
+    <section id="lab" aria-labelledby="labTitle">
+      <div class="sectionHead lab-heading">
+        <div><span class="eyebrow">LIVE SIMULATION</span><h2 id="labTitle">สนามทดลอง</h2></div>
+        <span class="live"><span class="signal" aria-hidden="true"></span> GAME ENGINE</span>
+      </div>
+      <div class="labgrid">
+        <div class="stagePanel">
+          <div class="stageTop"><span id="scenarioTitle">ทดสอบการโจมตี</span><span id="clock">0.0 s</span></div>
+          <div class="stageSpace">
+            <div class="stage">
+              <canvas id="arena" width="480" height="300" aria-label="ภาพเคลื่อนไหวการต่อสู้จากเกม"></canvas>
+              <div id="fieldLoot" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="actions" aria-label="ควบคุมการเล่น">
+            <button id="pause" type="button"><i class="ico i-pause" aria-hidden="true"></i> หยุด</button>
+            <button id="restart" type="button">↻ เริ่มใหม่</button>
+            <label class="speed-control"><span>ความเร็ว</span><select id="speed" aria-label="ความเร็วการทดลอง"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select></label>
+            <label class="check"><input type="checkbox" id="loop" checked> วนซ้ำ</label>
+            <label class="check"><input type="checkbox" id="sound"> เสียง</label>
+          </div>
+          <div class="metrics" id="metrics" aria-label="ผลการทดลอง"></div>
+        </div>
+
+        <aside class="controls" aria-labelledby="controlsTitle">
+          <div class="controls-heading"><span class="eyebrow">SCENE SETUP</span><h3 id="controlsTitle">จัดฉากของคุณ</h3></div>
+          <div class="control-tabs" aria-label="หมวดการตั้งค่าฉาก">
+            <button type="button" data-control-tab="units" aria-pressed="true">หน่วย</button>
+            <button type="button" data-control-tab="appearance" aria-pressed="false">รูปลักษณ์</button>
+            <button type="button" data-control-tab="scenario" aria-pressed="false">เงื่อนไข</button>
+          </div>
+          <div class="control-pages">
+            <div class="control-panel" data-control-panel="units">
+              <label>รูปแบบการทดลอง<select id="mode"></select></label>
+              <label>ป้อม<select id="tower"></select></label>
+              <label>ซอมบี้<select id="enemy"></select></label>
+            </div>
+            <div class="control-panel" data-control-panel="appearance" hidden>
+              <label>สกินป้อม<select id="skin"></select></label>
+              <label>สกินซอมบี้<select id="zSkin"></select></label>
+              <label>ธีมแผนที่<select id="theme"></select></label>
+            </div>
+            <div class="control-panel" data-control-panel="scenario" hidden>
+              <div class="pair"><label>เวฟซอมบี้<input id="wave" type="number" min="1" max="1000000" value="1"></label><label>จำนวนเป้า<input id="targets" type="number" min="1" max="8" value="6"></label></div>
+              <label id="dropLabel">เพชรตัวอย่าง (ดูภาพ)<select id="drop"><option value="0">0</option><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
+              <label class="check challenge-option"><input type="checkbox" id="challenge"> ไอคอนรางวัลท้าทาย</label>
+            </div>
+          </div>
+          <button id="apply" class="primary" type="button"><i class="ico i-play" aria-hidden="true"></i> เริ่มฉากที่เลือก</button>
+          <details class="scene-note">
+            <summary>ข้อมูลการจำลอง <span aria-hidden="true">ⓘ</span></summary>
+            <p id="scenarioNote" class="hint"></p>
+          </details>
+        </aside>
+      </div>
+      <div class="log"><div class="eyebrow"><span class="signal" aria-hidden="true"></span>เหตุการณ์ล่าสุด</div><ol id="events" aria-live="off"></ol></div>
+    </section>
+
+    <section id="archive" aria-labelledby="archiveTitle">
+      <div class="sectionHead archive-heading">
+        <div><span class="eyebrow">SOURCE CATALOG</span><h2 id="archiveTitle">คลังข้อมูลเกม</h2></div>
+        <label class="search"><i class="ico i-target" aria-hidden="true"></i><span class="sr-only">ค้นหาในคลัง</span><input id="search" type="search" placeholder="ค้นหาชื่อ รหัส หรือประเภท…" autocomplete="off"></label>
+      </div>
+      <div class="archive-tools">
+        <label class="collection-control"><span>ชุดข้อมูล</span><select id="collection"><option value="active">ใช้งานจริง</option><option value="legacy">ภาพสำรอง / เก่า</option><option value="all">ทั้งหมด</option></select></label>
+        <label class="category-control"><span>หมวดหมู่</span><select id="categorySelect"></select></label>
+        <span id="collectionNote" class="archive-hint">เลือกทีละรายการเพื่อดูรายละเอียด</span>
+      </div>
+      <nav id="tabs" aria-label="หมวดหมู่" class="tabs"></nav>
+      <div id="catalog" class="catalog"></div>
+      <section id="focusViewer" aria-label="ดูข้อมูลทีละรายการ">
+        <header class="focus-heading"><div><h3 id="focusTitle">กำลังโหลดข้อมูล…</h3><div id="focusKey" class="key"></div></div><span class="focus-marker" aria-hidden="true">FIELD FILE</span></header>
+        <div class="focus-grid">
+          <div id="focusVisual" class="focus-visual"></div>
+          <div class="focus-details">
+            <div id="focusBody" class="focus-body"></div>
+            <div class="detail-pager" aria-label="หน้ารายละเอียด"><button type="button" id="detailPrev" aria-label="รายละเอียดหน้าก่อน">←</button><span id="detailPosition" aria-live="polite">รายละเอียด 1 / 1</span><button type="button" id="detailNext" aria-label="รายละเอียดหน้าถัดไป">→</button></div>
+            <div id="focusActions" class="focus-actions"></div>
+          </div>
+        </div>
+        <nav class="focus-nav" aria-label="เลือกรายการ"><button type="button" id="focusPrev">← รายการก่อน</button><span id="focusPosition" aria-live="polite">1 / 1</span><button type="button" id="focusNext">รายการถัดไป →</button></nav>
+      </section>
+    </section>
+
+    <footer><span>ZVT FIELD ARCHIVE · พรีวิวแยกจากเกมจริง</span><a href="#top">กลับด้านบน ↑</a></footer>
+  </main>
+  <noscript>กรุณาเปิด JavaScript เพื่อดูพรีวิวจากเกม</noscript>
+  <script type="module" src="./bootstrap.js"></script>
+</body>
+</html>

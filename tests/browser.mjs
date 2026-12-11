@@ -22,7 +22,7 @@ const server=createServer(async(req,res)=>{
  }catch{res.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-const base=`http://127.0.0.1:${server.address().port}`;
+const base=`http://127.0.0.1:${server.address().port}/archive.html`;
 const output=process.env.PREVIEW_QA_OUTPUT||join(root,".qa-browser");await mkdir(output,{recursive:true});
 const launch={headless:true,args:["--no-sandbox","--disable-dev-shm-usage"]};
 if(process.env.PREVIEW_CHROMIUM)launch.executablePath=process.env.PREVIEW_CHROMIUM;

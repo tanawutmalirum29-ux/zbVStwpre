@@ -3,7 +3,12 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/upstream/*"
+    ]
   },
   "previews": {},
   "build": {
@@ -18,7 +23,11 @@
       "game-source.json",
       "legacy.js",
       "index.html",
-      "styles.css"
+      "styles.css",
+      "guide",
+      "worker",
+      "archive.html"
     ]
-  }
+  },
+  "main": "worker/index.mjs"
 }
