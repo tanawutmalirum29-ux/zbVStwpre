@@ -1303,3 +1303,8 @@ dialog::backdrop {
   .tools { gap: 4px; }
   .version { font-size: 10px; }
 }
+
+/* Keep oversized inner content from creating an invisible horizontal scroll range. */
+.section-scroll > *, .section-head > * { min-width: 0; max-width: 100%; }
+.unit-card > span:not(.tile), .category > div:nth-child(2), .mission > b, .mission > small { min-width:0; overflow-wrap:anywhere; }
+#detail-title { overflow-wrap:anywhere; }

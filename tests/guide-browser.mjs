@@ -142,7 +142,10 @@ try {
   assert.ok((await page.locator('[data-position="0"] .mod-art').count()) > 0);
   await page.locator("[data-field=coins]").fill("4567");
   await page.locator("[data-field=sheets]").fill("12");
+  let previousLabTop;
   async function launch() {
+    await page.locator("#lab-form button.primary").scrollIntoViewIfNeeded();
+    previousLabTop = await page.locator("#section-scroll").evaluate(e=>e.scrollTop);
     await page.locator("#lab-form button.primary").click();
     await page.waitForFunction(
       () =>
@@ -208,6 +211,7 @@ try {
     "sentinel-original-save",
   );
   await page.locator("[data-end-run]").click();
+  assert.ok(Math.abs(await page.locator("#section-scroll").evaluate(e=>e.scrollTop)-previousLabTop)<=2,"Closing the arena must restore the lab scroll position");
   for (const mode of ["one_tower", "no_upgrade", "speedrun"]) {
     await page.locator("[data-field=mode]").selectOption(mode);
     await page.locator("[data-field=wave]").fill("10");

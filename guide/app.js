@@ -245,7 +245,7 @@ async function openRun() {
   frame.allowFullscreen = true;
   const token = crypto.randomUUID();
   const controller = new AbortController();
-  run = { frame, token, controller };
+  run = { frame, token, controller, scrollTop: sectionScroll.scrollTop };
   main.hidden = true;
   session.hidden = false;
   session.dataset.state = "loading";
@@ -273,6 +273,7 @@ async function openRun() {
 }
 function endRun() {
   const wasRunning = Boolean(run);
+  const top = run?.scrollTop;
   run?.controller.abort();
   run = null;
   session.replaceChildren();
@@ -288,7 +289,10 @@ function endRun() {
       "อัปเดตข้อมูลแล้ว",
     );
   }
-  if (wasRunning) main.querySelector("#lab-form button.primary")?.focus({ preventScroll: true });
+  if (wasRunning) {
+    main.querySelector("#lab-form button.primary")?.focus({ preventScroll: true });
+    sectionScroll.scrollTop = top;
+  }
 }
 window.addEventListener("message", (event) => {
   if (

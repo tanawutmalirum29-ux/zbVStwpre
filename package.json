@@ -11,7 +11,8 @@
     "deploy:pages": "npm run build && npm test && npx --yes wrangler@4.172.1 pages deploy dist --project-name zbvstwpre",
     "deploy:check": "npx --yes wrangler@4.172.1 deploy --dry-run --outdir .wrangler/dry-run",
     "test:browser": "node tests/browser.mjs",
-    "test:guide": "node tests/guide-browser.mjs"
+    "test:guide": "node tests/guide-browser.mjs",
+    "test:guide-scroll": "node tests/guide-scroll.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"
