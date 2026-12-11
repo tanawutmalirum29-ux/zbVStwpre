@@ -105,6 +105,29 @@ try {
     hp,
   );
   await page.locator("#close-detail").click();
+  await navigate("acquire");
+  assert.equal(await page.locator("[data-acquisition]").count(),Object.keys(TOWER_TYPES).length);
+  await page.locator("#kind-filter").selectOption("direct");
+  assert.equal(await page.locator("[data-acquisition]").count(),6);
+  await page.locator("#filter").fill("rapid");
+  assert.equal(await page.locator("[data-acquisition]").count(),1);
+  assert.match(await page.locator("[data-acquisition=rapid]").innerText(),/ไปถึง.*ด่าน 12/s);
+  await page.locator("#filter").fill("");
+  await page.locator("#kind-filter").selectOption("evo");
+  assert.ok((await page.locator("[data-acquisition]").count())>0);
+  await navigate("waves");
+  await page.goto(base+"/#waves/5/campaign");
+  await page.waitForSelector(".wave-rewards");
+  await page.waitForFunction(()=>document.querySelector(".wave-rewards h3")?.textContent.includes("5"));
+  assert.match(await page.locator(".wave-rewards").innerText(),/ผ่านครั้งแรก/);
+  assert.ok(await page.locator(".wave-rewards [data-tower=coil]").count());
+  await page.goto(base+"/#waves/7/campaign");
+  await page.waitForFunction(()=>document.querySelector(".wave-rewards h3")?.textContent.includes("7"));
+  assert.ok(await page.locator(".wave-rewards [data-tower=soldier]").count());
+  await page.goto(base+"/#waves/10/campaign");
+  await page.waitForFunction(()=>document.querySelector(".wave-rewards h3")?.textContent.includes("10"));
+  assert.match(await page.locator(".wave-rewards").innerText(),/20 เพชร/);
+  assert.match(await page.locator(".wave-rewards").innerText(),/2 เพชร/);
   await navigate("drops");
   await page.locator("#filter").fill("brute_ground");
   assert.ok((await page.locator("tbody tr").count()) > 0);
@@ -116,6 +139,10 @@ try {
   await navigate("rewards");
   assert.ok((await page.locator(".mission").count()) > 0);
   assert.ok((await page.locator(".days .i-coin").count()) > 0);
+  assert.match(await page.locator(".prestige-panel").innerText(),/ด่าน 100/);
+  await page.locator("#prestige-level").fill("4");
+  assert.equal(await page.locator("#prestige-multiplier").textContent(),"1.2×");
+  assert.equal(await page.locator("#prestige-speed").textContent(),"2×");
   await page.locator('summary').filter({hasText:"ยศผู้เล่น"}).click();
   await page.locator(".rank-art").first().evaluate(async img => { img.loading="eager"; await img.decode(); });
   assert.ok((await page.locator(".guide-rank-stars").count()) > 0);
@@ -243,7 +270,7 @@ try {
   await page.screenshot({ path: ".qa-browser/guide-mobile.png" });
   for (const width of [390,768]) {
     await page.setViewportSize({width,height:844});
-    for (const id of ["waves","towers","enemies","drops","rewards","lab","home"]) {
+    for (const id of ["waves","towers","enemies","acquire","drops","rewards","lab","home"]) {
       await navigate(id);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,id+" overflows at "+width);
       if (id === "lab") await page.screenshot({path:".qa-browser/guide-lab-"+width+".png"});

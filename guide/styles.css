@@ -1308,3 +1308,33 @@ dialog::backdrop {
 .section-scroll > *, .section-head > * { min-width: 0; max-width: 100%; }
 .unit-card > span:not(.tile), .category > div:nth-child(2), .mission > b, .mission > small { min-width:0; overflow-wrap:anywhere; }
 #detail-title { overflow-wrap:anywhere; }
+
+/* Progression and acquisition use the same bounded content scroller. */
+.acquisition-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start; }
+.acquisition-card { margin:0;min-width:0; }
+.acquisition-card h3 { margin:0 0 10px; }
+.acquisition-card h3 .game-portrait { width:54px;height:54px; }
+.acquisition-methods { display:grid;gap:10px; }
+.method { background:#edf1e7;padding:10px;border-radius:7px;min-width:0; }
+.method h4,.reward-case h4,.wave-rewards h4 { margin:0 0 8px;font-size:14px;color:var(--moss); }
+.method p,.reward-case p { margin:5px 0;overflow-wrap:anywhere; }
+.method small,.grant-row small,.source-row small,.reward-case small { display:block;color:var(--muted);font-size:12px;line-height:1.5; }
+.source-list { display:grid;gap:5px;margin-top:7px; }
+.source-row { display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px;border-bottom:1px solid var(--line); }
+.source-row > div { min-width:0; }
+.source-row b { flex:none;font:600 15px var(--mono); }
+.recipe-cost { display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;vertical-align:middle; }
+.recipe-cost .blueprint-art { width:32px;height:32px; }
+.grant-row { padding:6px 0;line-height:1.5; }
+.grant-row .illustrated-link { vertical-align:middle; }
+.reward-comparison { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:9px; }
+.reward-case { padding:10px;border-radius:8px;background:#edf1e7;min-width:0; }
+.reward-case .mod-art,.reward-crate,.reward-art .mod-art { width:30px;height:30px; }
+.reward-crate { vertical-align:middle; }
+.prestige-calc { display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:10px;background:#e4ebd9;border-radius:8px;margin-top:12px; }
+.prestige-calc label { display:grid;gap:4px; }
+.prestige-calc input { width:110px; }
+.wave-rewards { margin-top:12px; }
+.wave-rewards h3 { margin:0 0 10px; }
+.wave-rewards > p { margin:10px 0 0; }
+.panel > h3 { margin-top:14px; }

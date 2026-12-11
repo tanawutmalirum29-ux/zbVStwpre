@@ -121,6 +121,7 @@ const icons = {
   waves: "M3 18h4v-4h5V9h5V5h4",
   towers: "M5 21h14 M7 18l2-8h6l2 8z M8 10V6h8v4 M12 6V2",
   enemies: "M5 17v-7a7 7 0 0 1 14 0v7l-3-1-2 3-2-2-2 2-2-3z M8 11h2 M14 11h2",
+  acquire: "M3 12h18 M12 3v18 M5 5h14v14H5z",
   drops: "M3 7l9-4 9 4-9 5z M3 7v10l9 5 9-5V7 M12 12v10",
   lab: "M9 3h6 M10 3v6L4 19q0 2 2 2h12q2 0 2-2l-6-10V3 M7 15h10",
   rewards:
@@ -138,6 +139,7 @@ export const sections = {
   waves: ["ด่านและบอส", "Waves"],
   towers: ["ป้อมปืน", "Towers"],
   enemies: ["ศัตรู", "Enemies"],
+  acquire: ["แหล่งรับป้อม", "Acquisition"],
   drops: ["ของดรอป", "Loot"],
   rewards: ["รางวัลและภารกิจ", "Rewards"],
   lab: ["สนามทดสอบ", "Sandbox"],

@@ -1,4 +1,5 @@
 import { waveDetails, statsAt, limitNumber } from "./game.js";
+import { towerSources, campaignRewards, earliestSourceWave } from "./progression.js";
 import {
   esc,
   fmt,
@@ -29,6 +30,7 @@ export function home(g) {
       null,
     ],
     ["enemies", "ศัตรู", g.enemyIds.length, "ชนิดในสนาม"],
+    ["acquire", "แหล่งรับป้อม", g.towerIds.length, "ทุกวิธีได้รับ", g.root+"assets/art/supply-crate.webp"],
     [
       "drops",
       "พิมพ์เขียว",
@@ -90,6 +92,11 @@ export function catalog(g, page, q = "", filter = "") {
       "ศัตรู",
       "ตรวจด่านที่พบ วิธีโจมตี และพิมพ์เขียวที่ศัตรูแต่ละชนิดทิ้ง",
     ],
+    acquire: [
+      "ACQUISITION",
+      "แหล่งรับป้อมทั้งหมด",
+      "ดูของแจก ป้อมฟรี สูตรสร้างจากพิมพ์เขียว และเงื่อนไขอีโวทุกชนิด",
+    ],
     drops: [
       "LOOT TABLE",
       "ของดรอป",
@@ -102,7 +109,9 @@ export function catalog(g, page, q = "", filter = "") {
     ],
   };
   const filters =
-    page === "towers"
+    page === "acquire"
+      ? [["","ทุกวิธี"],["direct","ป้อมแจก"],["craft","สร้างจากพิมพ์เขียว"],["evo","อีโว"]]
+      : page === "towers"
       ? [
           ["", "ทุกร่าง"],
           ["base", "ร่างปกติ"],
@@ -130,6 +139,7 @@ export function catalog(g, page, q = "", filter = "") {
 }
 
 export function catalogResults(g, page, q, filter = "") {
+  if (page === "acquire") return acquisitionResults(g,q,filter);
   const towers = g.towerIds.filter(
     (id) =>
       matches(q, id, g.towerName(id), ...g.roleInfo(id)) &&
@@ -179,6 +189,90 @@ export function catalogResults(g, page, q, filter = "") {
   );
 }
 
+
+function verifiedNotice(g) {
+  return g.progression?.verified ? "" :
+    '<p class="note" role="status">เกมรุ่นนี้เปลี่ยนกฎที่ไม่ได้ส่งออกเป็นข้อมูลสาธารณะ จึงยังยืนยันของแจกและการเกิดใหม่ไม่ได้ ข้อมูลพิมพ์เขียวและอีโวด้านล่างยังอ่านจากเกมจริง</p>';
+}
+const conditions = {
+  armor:"ตรวจเพียงครั้งเดียว ถ้ายังไม่มีป้อมในคลังหรือบนสนามที่ยิงพื้นได้และดาเมจพื้นฐานอย่างน้อยเท่าป้อมทหาร",
+  air:"ตรวจเพียงครั้งเดียว ถ้ายังไม่มีป้อมยิงอากาศได้ในคลังหรือบนสนาม ได้สิทธิ์สลับป้อมเดิมด้วยป้อมเสบียงด้วย",
+  longAir:"เฉพาะเมื่อยังไม่มีป้อมยิงอากาศได้ที่ระยะพื้นฐานอย่างน้อยเท่าป้อมนี้ ทั้งในคลังและบนสนาม",
+};
+function grantText(g, s) {
+  const label=s.timing==="start"?"เริ่มเกมใหม่":s.timing==="reach"?"ไปถึง ":"ผ่านครั้งแรก ";
+  const gate=s.timing==="start"?label:label+waveLink(s.wave);
+  return gate+" · รับ "+unitLink(g,"tower",s.id)+" "+fmt(s.count)+" ตัว"+(s.condition?"<small>"+esc(conditions[s.condition])+"</small>":'<small>รับได้ครั้งเดียว</small>');
+}
+function gateList(g, entries) {
+  return entries.map(s=>'<div class="grant-row">'+grantText(g,s)+'</div>').join("");
+}
+function recipeSources(g, recipe) {
+  return '<div class="source-list">'+recipe.sources.map(s=>{
+    const actual=earliestSourceWave(g,s);
+    return '<div class="source-row"><div>'+unitLink(g,"enemy",s.enemy)+'<small>'+esc(g.sourceSchedule(s))+(actual!==null&&actual!==s.from?" · พบจริงครั้งแรกที่ "+waveLink(actual):"")+'</small></div><b>'+fmt(s.percent)+'%</b></div>';
+  }).join("")+'</div>';
+}
+function recipeCost(g, id, recipe, count=1) {
+  return '<span class="recipe-cost">'+blueprintArt(g,id)+' '+fmt(recipe.sheets*count)+' แผ่น '+gameIcon(g,"gem")+' '+fmt(recipe.diamonds*count)+' เพชร</span>';
+}
+function towerAcquisition(g,id,compact=false) {
+  const s=towerSources(g,id),r=s.recipe;
+  let html='<div class="acquisition-methods">';
+  if(s.direct.length) html+='<div class="method"><h4>'+gameIcon(g,"gift")+' รับฟรี / เสบียง</h4>'+gateList(g,s.direct)+'</div>';
+  if(s.evolution) {
+    html+='<div class="method"><h4>'+gameIcon(g,"upgrade")+' อีโวจากร่างพื้นฐาน</h4><p>'+unitLink(g,"tower",s.base)+' × '+fmt(s.evolution.need)+' → '+unitLink(g,"tower",id)+'</p><small>อีโวในคลังใช้ '+fmt(s.evolution.need)+' ตัว หรือใช้ตัวที่วางอยู่ 1 ตัวกับในคลัง '+fmt(s.evolution.need-1)+' ตัว'+(r?' · ถ้าสร้างทุกตัวใช้ '+recipeCost(g,s.base,r,s.evolution.need):"")+'</small>';
+    if(!compact) html+='<h4>แหล่งร่างพื้นฐาน</h4>'+gateList(g,(g.progression?.gates||[]).filter(x=>x.id===s.base))+(r?recipeSources(g,r):"");
+    html+='</div>';
+  } else if(r) {
+    html+='<div class="method"><h4>'+gameIcon(g,"turret")+' สร้างที่โรงสร้างป้อม</h4><p>ไปถึง '+waveLink(r.firstWave)+' ขึ้นไป · '+recipeCost(g,id,r)+' / 1 ป้อม</p>'+recipeSources(g,r)+'</div>';
+  }
+  if(!s.direct.length&&!r&&!s.evolution) html+='<p class="muted">ไม่พบเส้นทางรับป้อมในข้อมูลรุ่นนี้</p>';
+  return html+'</div>';
+}
+function acquisitionResults(g,q,filter) {
+  const found=g.towerIds.filter(id=>{
+    const s=towerSources(g,id);
+    const terms=[id,g.towerName(id),s.base,g.towerName(s.base),...s.direct.map(x=>x.wave+" "+(x.timing==="reach"?"ไปถึง":"แจกฟรี")),...(s.recipe?.sources||[]).flatMap(x=>[x.enemy,g.ENEMY_BASE[x.enemy]?.name])];
+    return matches(q,...terms)&&(!filter||(filter==="direct"?s.direct.length:filter==="craft"?s.recipe&&!s.evolution:filter==="evo"?s.evolution:false));
+  }).sort((a,b)=>{
+    const priority=id=>{const s=towerSources(g,id);return s.direct.length?Math.min(...s.direct.map(x=>x.wave)):s.recipe?.firstWave??99999;};
+    return priority(a)-priority(b);
+  });
+  return verifiedNotice(g)+'<p class="muted">พบ '+found.length+' / '+g.towerIds.length+' ป้อม · พิมพ์เขียวดรอปต่อการฆ่า 1 ตัว ไม่ใช่ป้อมสำเร็จรูป</p>'+
+    (found.length?'<div class="acquisition-grid">'+found.map(id=>'<article class="panel acquisition-card" data-acquisition="'+esc(id)+'"><h3>'+unitLink(g,"tower",id)+'</h3>'+towerAcquisition(g,id,false)+'</article>').join("")+'</div>':nothing);
+}
+function rewardItems(g, r) {
+  const parts=[];
+  if(r.money||r.diamonds) parts.push(rewardArt(g,r));
+  if(r.parts) parts.push('<span class="reward-art">'+moduleArt(g,"parts")+' '+fmt(r.parts)+' ชิ้นส่วนโมดูล</span>');
+  if(r.offer) parts.push('<span class="reward-art">'+imageArt(g.root+"assets/art/supply-crate.webp","reward-crate")+' กล่องโมดูล: เลือก 1 จาก 3 แบบ</span>');
+  return parts.join(" ")||"ไม่มีโบนัสผ่านด่าน";
+}
+function waveRewardPanel(g,d,wave) {
+  if(d.mission) return '<section class="panel"><h3>รางวัลเมื่อผ่านเลเวลภารกิจ</h3><p>'+rewardArt(g,{money:d.mission.rewardMoney,diamonds:d.mission.rewardDiamonds})+'</p><p class="muted">ส่งเข้าฐานเมื่อผ่านเลเวล เหรียญจากการฆ่าใช้ในสนามท้าทาย ไม่ได้ส่งกลับฐาน และไม่มีพิมพ์เขียวหรือ EXP จากการฆ่า</p><p>'+esc(d.mission.description)+'</p></section>';
+  const x=campaignRewards(g,wave);
+  return '<section class="panel wave-rewards"><h3>ผ่านด่าน '+fmt(wave)+' แล้วได้อะไร</h3><div class="reward-comparison"><div class="reward-case"><h4>'+gameIcon(g,"gift")+' ผ่านครั้งแรกตลอดเซฟ</h4><p>'+rewardItems(g,x.first)+'</p>'+gateList(g,x.clear)+'</div><div class="reward-case"><h4>'+gameIcon(g,"timer")+' ผ่านซ้ำ / ฟาร์ม</h4><p>'+rewardItems(g,x.repeat)+'</p><small>ไม่แจกของผ่านครั้งแรกซ้ำ แม้เกิดใหม่</small></div></div>'+
+    (x.reach.length?'<h4>หลังผ่านด่านนี้ → ไปถึงด่าน '+fmt(wave+1)+'</h4>'+gateList(g,x.reach):"")+
+    '<p class="muted">ทั้งสองแบบยังได้รับเหรียญ EXP และมีโอกาสดรอปพิมพ์เขียวจากศัตรูที่กำจัดได้ ตามตารางด้านล่าง</p>'+verifiedNotice(g)+'</section>';
+}
+function progressionOverview(g) {
+  const p=g.progression?.prestige;
+  const first=g.milestoneLoot(5,true),boss=g.milestoneLoot(10,true),repeat=g.milestoneLoot(10,false);
+  const specialWaves=[...new Set([5,10,15,20,30,35,40,...Object.keys(g.REWARD_CONFIG.trainingGold).map(Number),...(g.progression?.gates||[]).filter(x=>x.timing==="clear").map(x=>x.wave)])].sort((a,b)=>a-b);
+  const timeline=specialWaves.map(w=>{
+    const x=campaignRewards(g,w);
+    return '<tr><td>'+waveLink(w)+'</td><td>'+rewardItems(g,x.first)+gateList(g,x.clear)+'</td><td>'+rewardItems(g,x.repeat)+'</td></tr>';
+  }).join("");
+  return '<section class="panel"><h2>เส้นทางรางวัลแคมเปญ</h2>'+verifiedNotice(g)+
+    '<div class="reward-comparison"><div class="reward-case"><h4>ผ่านด่าน 5, 15, 25 … ครั้งแรก</h4>'+rewardArt(g,{diamonds:first.firstDiamonds})+'</div><div class="reward-case"><h4>ผ่านบอสทุก 10 ด่าน ครั้งแรก</h4>'+rewardItems(g,{diamonds:boss.firstDiamonds,parts:g.MODULE_COST.firstBoss,offer:true})+'</div><div class="reward-case"><h4>ผ่านบอสซ้ำ</h4>'+rewardItems(g,{diamonds:repeat.repeatDiamonds,parts:g.MODULE_COST.repeatBoss})+'</div></div>'+
+    (g.progression?.starter?'<h3>เริ่มเกม / เสบียงเมื่อไปถึงด่าน</h3><p>เริ่มเกม '+rewardArt(g,g.progression.starter)+'</p>'+gateList(g,g.progression.gates.filter(x=>x.timing!=="clear")):"")+
+    '<h3>ด่านสำคัญและรางวัลเพิ่มเติม</h3><div class="table-wrap" tabindex="0" role="region" aria-label="รางวัลตามด่าน"><table><thead><tr><th>ผ่านด่าน</th><th>ครั้งแรก</th><th>ผ่านซ้ำ</th></tr></thead><tbody>'+timeline+'</tbody></table></div><p class="muted">ใช้เมนูด่านและบอสเพื่อดูรางวัลของทุกด่าน รวมด่านที่สูงกว่าตารางนี้ · <a href="#acquire">ดูแหล่งรับป้อมครบทุกชนิด</a></p></section>'+
+    '<section class="panel prestige-panel"><h2>'+gameIcon(g,"rank")+' เกิดใหม่ (Rebirth / Prestige)</h2>'+
+    (p?'<p>ต้อง <b>ไปถึง '+waveLink(p.wave)+' ในรอบปัจจุบัน</b> และจบหรือออกจากเวฟที่กำลังเล่นก่อน ไม่จำเป็นต้องผ่านด่านนั้น</p><div class="reward-comparison"><div class="reward-case"><h4>ได้อะไร</h4><p>โบนัสเหรียญจากศัตรู +'+fmt(p.perLevel*100)+'% ต่อครั้ง (บวกสะสม)</p><p>ปลดความเร็วสูงสุด '+fmt(p.maxSpeed)+'× เมื่อเกิดใหม่ครั้งที่ '+fmt(p.speedFrom)+'</p></div><div class="reward-case"><h4>รีเซ็ตอะไร</h4><p>ด่านกลับเป็น 1 · '+rewardArt(g,{money:p.money})+' · ป้อมบนสนามกลับเข้าคลัง เลเวลป้อมที่วางถูกรีเซ็ตเมื่อวางใหม่ · โมดูลถอดคืนคลัง</p></div><div class="reward-case"><h4>เก็บอะไรไว้</h4><p>ป้อมในคลังและร่างอีโว เพชร พิมพ์เขียว โมดูล วิจัย สถิติสูงสุด EXP ยศ สกิน และสิทธิ์รับรางวัลที่เคยรับแล้ว</p><small>ไม่แจกป้อมใหม่เพราะเกิดใหม่ และไม่คืนเหรียญอัปเลเวลทั่วไป</small></div></div><div class="prestige-calc"><label>จำนวนครั้งที่เกิดใหม่<input id="prestige-level" type="number" value="1" min="0" max="99999"></label><div>'+gameIcon(g,"coin")+' ตัวคูณเหรียญ <b id="prestige-multiplier">'+fmt(1+p.perLevel)+'×</b></div><div>'+gameIcon(g,"timer")+' ความเร็วสูงสุด <b id="prestige-speed">'+fmt(1>=p.speedFrom?p.maxSpeed:p.baseSpeed)+'×</b></div></div>':verifiedNotice(g))+
+    '</section><section class="panel"><h2>ฟาร์มและวิธีรับป้อม</h2><p>ด่านที่ผ่านแล้วสามารถกลับไปฝึกและฟาร์มได้ รางวัลฆ่าศัตรูบันทึกเมื่อกำจัดสำเร็จ แม้ไม่ผ่านเวฟ · พิมพ์เขียวใช้สร้างป้อมที่โรงสร้างพร้อมเพชร · การอีโวใช้ป้อมชนิดเดียวกันตามจำนวนที่กำหนด</p>'+(g.progression?.verified?'<p class="muted">ระบบสุ่มป้อม ซื้อป้อมตรง และแลกแต้มกาชาถูกยกเลิกแล้ว ไม่ใช่แหล่งรับป้อมในเกมรุ่นนี้</p>':"")+'<a class="primary" href="#acquire">แหล่งรับป้อมทั้งหมด '+icon("arrow")+'</a></section>';
+}
+
 export function waves(g, wave, mode) {
   const d = waveDetails(g, wave, mode);
   const next = Math.min(
@@ -193,39 +287,6 @@ export function waves(g, wave, mode) {
         `<tr><td><span class="unit-cell"><span>${unitLink(g, "enemy", z.key)}<small>${z.isBoss ? "บอส" : enemyType(z)}${!d.mission && g.SCOUT_WAVES[wave]?.key === z.key ? " · หน่วยลาดตระเวน" : ""}${z.spawnAt != null ? " · วินาทีที่ " + fmt(z.spawnAt) : ""}</small></span></span></td><td>${fmt(z.count)}</td><td>${fmt(z.hp)}</td><td>${fmt(z.damage)}</td><td>${fmt(z.armor || 0)}</td><td><span class="reward-art">${gameIcon(g,d.mission?"challenge-coin":"coin")} ${fmt(z.coins[0])}–${fmt(z.coins[1])}</span></td><td>${z.drops.map((s) => '<span class="drop-item">' + unitLink(g, "tower", s.type, true) + " " + fmt(s.percent) + "%</span>").join("") || "—"}</td></tr>`,
     )
     .join("");
-  const reward = d.mission
-    ? rewardArt(g, { money: d.mission.rewardMoney, diamonds: d.mission.rewardDiamonds }, true)
-    : d.milestone
-      ? rewardArt(g, { money: d.milestone.gold, diamonds: d.milestone.firstDiamonds })
-      : gameIcon(g,"coin") + " เหรียญและพิมพ์เขียวจากศัตรู";
-  const notes = [];
-  if (d.mission)
-    notes.push(
-      esc(d.mission.description),
-      "โหมดท้าทายให้เหรียญจากศัตรูและรางวัลผ่านเลเวล พิมพ์เขียวดรอปในแคมเปญ",
-    );
-  else {
-    if (d.milestone?.tower)
-      notes.push(
-        "ป้อมเสบียง " +
-          unitLink(g,"tower",d.milestone.tower) +
-          (d.milestone.tower === "sharpshooter1"
-            ? " หากยังขาดป้อมยิงอากาศระยะไกล"
-            : ""),
-      );
-    if (g.HEALER_SUPPLY_MILESTONES.includes(wave))
-      notes.push("ผ่านครั้งแรกได้รับ " + unitLink(g,"tower","healer") + " 1 ตัว");
-    if (d.repeat?.repeatDiamonds)
-      notes.push("ผ่านบอสซ้ำ " + rewardArt(g,{diamonds:d.repeat.repeatDiamonds}));
-    if (wave % 10 === 0)
-      notes.push(
-        moduleArt(g,"parts") + " ชิ้นส่วนโมดูล " +
-          g.MODULE_COST.firstBoss +
-          " ชิ้นเมื่อผ่านครั้งแรก / " +
-          g.MODULE_COST.repeatBoss +
-          " ชิ้นเมื่อผ่านซ้ำ",
-      );
-  }
   const nextNames = Number.isFinite(next)
     ? [
         ...g.enemyIds
@@ -245,8 +306,8 @@ export function waves(g, wave, mode) {
     ) +
     waveForm(wave, modeOptions(g, mode)) +
     `<div class="wave-head"><h2>ด่าน ${fmt(wave)} <small>${d.mission ? esc(d.mission.name) : "แคมเปญ"}</small></h2><div class="stepper">${wave > 1 ? '<a aria-label="ด่านก่อนหน้า" href="' + path.replace("/" + wave + "/", "/" + (wave - 1) + "/") + '">←</a>' : ""}${wave < 99999 ? '<a aria-label="ด่านถัดไป" href="#waves/' + (wave + 1) + "/" + mode + '">→</a>' : ""}</div></div>
-    <div class="stats">${info("ศัตรูทั้งหมด", fmt(d.count) + " ตัว", gameIcon(g,"skull"))}${info("ชนิดศัตรู", d.roster.length + " ชนิด", gameIcon(g,"target"))}<div class="stat"><small>${gameIcon(g,"gift")} รางวัลผ่านด่าน</small><strong>${reward}</strong></div></div>
-    ${notes.length ? '<p class="note">' + notes.join(" · ") + "</p>" : ""}
+    <div class="stats">${info("ศัตรูทั้งหมด", fmt(d.count) + " ตัว", gameIcon(g,"skull"))}${info("ชนิดศัตรู", d.roster.length + " ชนิด", gameIcon(g,"target"))}${info("โหมด",d.mission?d.mission.name:"แคมเปญ",gameIcon(g,"gift"))}</div>
+    ${waveRewardPanel(g,d,wave)}
     ${rows(["ศัตรู", "จำนวน", "HP", "ดาเมจ", "เกราะ", "เหรียญ/ตัว¹", "พิมพ์เขียว/ตัว"], groups)}<p class="caption">¹ ช่วงเหรียญก่อนโบนัส Prestige</p>
     <div class="next-box"><div><h3>หลังด่านนี้</h3><p>${!d.mission && nextNames.length ? "พบครั้งแรกในด่าน " + waveLink(next) + " · " + nextNames.join(" ") : "ดูชุดศัตรูและรางวัลของด่านถัดไป"}</p></div><a class="primary" href="#lab/${wave}/${mode}">ทดลองทีมด่านนี้ ${icon("arrow")}</a></div>`
   );
@@ -272,8 +333,8 @@ export function rewards(g) {
     title(
       "REWARDS",
       "รางวัลและภารกิจ",
-      "ตรวจเงื่อนไขรับไอเทม รางวัลรายวัน และความก้าวหน้าของผู้เล่น",
-    ) +
+      "ดูรางวัลครั้งแรก ผ่านซ้ำ เกิดใหม่ ภารกิจ และการปลดล็อก",
+    ) + progressionOverview(g) +
     '<h2>โมดูลป้อม</h2><p class="muted reward-art">' + moduleArt(g,"parts") + ' ผ่านบอสแคมเปญเพื่อรับชิ้นส่วน · สร้างด้วย ' +
     g.MODULE_COST.craft +
     " ชิ้น / แยกได้ " +
@@ -308,6 +369,7 @@ export function rewards(g) {
         "</b></div>",
     ).join("") +
     "</div></details>" +
+    '<p class="muted">ภารกิจสุ่ม '+g.DAILY_QUEST_COUNT+' รายการต่อวัน ภารกิจแรกของชุดมีโบนัสเพชร 1 เม็ด · รางวัลความสำเร็จรับได้ครั้งเดียว</p>' +
     groups("ภารกิจประจำวัน", g.DAILY_QUEST_POOL) +
     groups("ความสำเร็จ", g.ACHIEVEMENTS) +
     '<details class="fold"><summary>ยศผู้เล่น <span>' +
@@ -344,7 +406,7 @@ export function detail(g, kind, id, level = 1) {
     <label class="level">เลเวลป้อม <input id="tower-level" type="number" min="1" max="${g.cap(id)}" value="${level}"> / ${g.cap(id)}</label>
     <div class="stats">${info("HP", fmt(stats.maxHp), gameIcon(g,"heart"))}${info(power.label, power.value, gameIcon(g,power.symbol))}${info("ระยะ", fmt(stats.range), gameIcon(g,"range"))}${info("คูลดาวน์", fmt(stats.cooldownMax) + " วิ", gameIcon(g,"timer"))}${info("เป้าหมาย", g.targetLabel[cfg.target], gameIcon(g,"target"))}${info("อัปเลเวลถัดไป", level === g.cap(id) ? "เต็มแล้ว" : fmt(g.upgradePrice(id, level)) + " เหรียญ",gameIcon(g,"coin"))}</div>
     ${special ? '<p class="note">' + esc(special) + "</p>" : ""}${evo ? "<h3>อีโวถัดไป</h3><p>" + unitLink(g, kind, evo.next) + " · ใช้ " + fmt(evo.need) + " ตัว</p>" : ""}
-    ${id !== base ? "<h3>สร้างจากร่างพื้นฐาน</h3>" + unitLink(g, kind, base) : recipe ? "<h3>สร้างจากพิมพ์เขียว</h3><p class='blueprint-recipe'>" + blueprintArt(g,base) + fmt(recipe.sheets) + " แผ่น · " + gameIcon(g,"gem") + fmt(recipe.diamonds) + " เพชร · " + esc(g.BLUEPRINT_TIERS[recipe.tier]) + "</p>" + rows(["ศัตรูที่ทิ้ง", "ด่านที่มีสิทธิ์", "โอกาส/ตัว"], recipe.sources.map((s) => "<tr><td>" + unitLink(g, "enemy", s.enemy) + "</td><td>" + waveLink(s.from) + "<small>" + esc(g.sourceSchedule(s)) + "</small></td><td>" + fmt(s.percent) + "%</td></tr>").join("")) : ""}${skinGallery(g,kind,id)}`;
+    <h3>แหล่งได้รับป้อมทั้งหมด</h3>${verifiedNotice(g)}${towerAcquisition(g,id)}<p><a class="chip" href="#acquire/${encodeURIComponent(id)}">ดูแหล่งรับป้อมนี้ในสารานุกรม</a></p>${skinGallery(g,kind,id)}`;
   }
   const enemy = g.ENEMY_BASE[id],
     first = g.firstSeen[id] || enemy.unlockWave,
