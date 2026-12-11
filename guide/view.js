@@ -27,8 +27,10 @@ export function portrait(g, category, id, skin = "default") {
   const available = category === "tower"
     ? g.SKIN_DATABASE[id]?.some(s => s.id === skin)
     : g.zombieSkinsFor(id).includes(skin);
+  const requested = skin;
   if (!available) skin = "default";
-  return `<canvas class="game-portrait" width="128" height="128" data-portrait="${esc(category)}" data-unit="${esc(id)}" data-skin="${esc(skin)}" data-art-state="loading" aria-hidden="true"></canvas>`;
+  const hint = requested === skin ? "" : ' title="สกินนี้ไม่มีสำหรับตัวละครนี้ · ใช้สกินปกติ"';
+  return `<canvas class="game-portrait" width="128" height="128" data-portrait="${esc(category)}" data-unit="${esc(id)}" data-skin="${esc(skin)}" data-art-state="loading" aria-hidden="true"${hint}></canvas>`;
 }
 const cache = new WeakMap();
 async function renderPortrait(g, kind, id, skin) {
@@ -80,6 +82,12 @@ export function hydratePortraits(g, scope = document) {
       canvas.removeAttribute("aria-hidden");
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", canvas.title);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#67584c";
+      ctx.font = "bold 20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("โหลดภาพ", 64, 58);
+      ctx.fillText("ไม่ได้", 64, 83);
     });
   }
 }
@@ -88,6 +96,13 @@ export const imageArt = (src, cls = "", alt = "") =>
   `<img class="game-image ${esc(cls)}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 export const blueprintArt = (g, id) => imageArt(g.blueprintArt(g.baseOf(id)), "blueprint-art");
 export const moduleArt = (g, id) => imageArt(g.root + "assets/art/modules/" + id + ".webp", "mod-art");
+export function rankArt(g, rank) {
+  // Same sprite coordinates as the game's rank badge: winged rainbow
+  // stars occupy the final three rows of the original 5 x 6 atlas.
+  const count = rank.tier === "rainbow" ? rank.stars + 2 : rank.stars;
+  const row = rank.tier === "rainbow" ? count : ({gold:0,blue:1,purple:2})[rank.tier] ?? 0;
+  return `<span class="rank-visual">${imageArt(g.root + "assets/art/ranks/" + rank.insignia + ".png","rank-art")}<span class="guide-rank-stars" aria-hidden="true" style="--rank-count:${count};--rank-row:${row};--rank-sheet:url('${esc(g.root)}assets/art/ranks/rank-stars.png')"></span></span>`;
+}
 export const rewardArt = (g, r, challenge = false) => {
   const items = [
     r.money && `<span>${gameIcon(g, challenge ? "challenge-coin" : "coin")} ${fmt(r.money)} เหรียญ</span>`,

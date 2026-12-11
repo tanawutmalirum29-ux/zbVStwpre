@@ -104,6 +104,9 @@ export function labPage(g, s) {
         .map((k) => k.id),
     ),
   ];
+  const sampleTower = chosen.find(slot => g.SKIN_DATABASE[slot.type]?.some(k => k.id === s.skin))?.type ||
+    g.towerIds.find(id => g.SKIN_DATABASE[id]?.some(k => k.id === s.skin)) || g.towerIds[0];
+  const sampleEnemy = g.enemyIds.find(id => g.zombieSkinsFor(id).includes(s.skin));
   const describeSkin = (id) =>
     Object.values(g.SKIN_DATABASE)
       .flat()
@@ -168,7 +171,7 @@ export function labPage(g, s) {
           "</button>",
       )
       .join("")}</div></details>
-    <form id="lab-form"><section class="panel"><h2>ตั้งค่าสนาม</h2><div class="field-grid"><label>โหมด<select data-field="mode">${modeOptions(g, s.mode)}</select></label><label>ด่าน / เลเวลภารกิจ${num("wave", s.wave, 1, 99999)}</label><label>แผนที่<select data-field="map">${g.MAP_THEMES.map((id) => option(id, g.getMapTheme(id).name, s.map)).join("")}</select></label><label>สกินป้อมและศัตรู<select data-field="skin">${skins.map((id) => option(id, describeSkin(id), s.skin)).join("")}</select></label></div><div class="lab-visuals"><figure class="map-sample">${imageArt(g.getMapTheme(s.map).field,"map-art",g.getMapTheme(s.map).name)}<figcaption>${esc(g.getMapTheme(s.map).name)}</figcaption></figure><div class="lab-skin-sample">${portrait(g,"tower",chosen[0]?.type || g.towerIds[0],s.skin)}${portrait(g,"enemy",g.enemyIds[0],s.skin)}<small>สกินที่เลือก · ป้อมและศัตรู</small></div></div></section>
+    <form id="lab-form"><section class="panel"><h2>ตั้งค่าสนาม</h2><div class="field-grid"><label>โหมด<select data-field="mode">${modeOptions(g, s.mode)}</select></label><label>ด่าน / เลเวลภารกิจ${num("wave", s.wave, 1, 99999)}</label><label>แผนที่<select data-field="map">${g.MAP_THEMES.map((id) => option(id, g.getMapTheme(id).name, s.map)).join("")}</select></label><label>สกินป้อมและศัตรู<select data-field="skin">${skins.map((id) => option(id, describeSkin(id), s.skin)).join("")}</select></label></div><div class="lab-visuals"><figure class="map-sample">${imageArt(g.getMapTheme(s.map).field,"map-art",g.getMapTheme(s.map).name)}<figcaption>${esc(g.getMapTheme(s.map).name)}</figcaption></figure><div class="lab-skin-sample">${portrait(g,"tower",sampleTower,s.skin)}${sampleEnemy ? portrait(g,"enemy",sampleEnemy,s.skin) : ""}<small>${esc(describeSkin(s.skin))}${sampleEnemy ? " · ป้อมและศัตรู" : " · เฉพาะป้อมที่รองรับ"}</small></div></div></section>
     <section class="panel"><div class="section-line"><h2>จัดทีมป้อม</h2><span class="counter">${chosen.length} / ${allowed} ป้อม</span></div>
     ${!campaign ? '<p class="note">' + esc(g.getChallengeDefinition(s.mode, s.wave).description) + " · ทุกป้อมเริ่มที่เลเวล 1 และใช้ทรัพยากรของภารกิจ</p>" : ""}
     <div class="slots">${slots}</div></section>

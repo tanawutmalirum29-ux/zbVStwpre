@@ -31,13 +31,14 @@ let g,
   run,
   previousHash;
 let route = { page: "home" };
+const gameNavIcons = {home:"home",waves:"chart",towers:"turret",enemies:"skull",drops:"gift",rewards:"trophy",lab:"target"};
 const link = (id, label) =>
   '<a href="#' +
   id +
   '" data-nav="' +
   id +
   '">' +
-  icon(id) +
+  (g ? g.icon(gameNavIcons[id]) : icon(id)) +
   "<span>" +
   esc(label) +
   "</span></a>";
@@ -104,6 +105,7 @@ function useGame(next) {
     document.head.append(gameCSS);
   }
   gameCSS.href = g.root + "assets/icons.css";
+  $("nav").innerHTML = Object.entries(sections).map(([id,[label]]) => link(id,label)).join("");
   lab = newLab(g);
   if (old) {
     for (const key of ["wave", "coins", "diamonds", "parts", "sheets"])

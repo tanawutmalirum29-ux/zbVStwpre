@@ -1157,3 +1157,9 @@ dialog::backdrop {
 .lab-skin-sample { display:flex; flex-wrap:wrap; align-items:center; gap:6px; background:#edf1e7; border-radius:8px; padding:6px; }
 .lab-skin-sample .game-portrait { width:64px; height:64px; }
 @media(max-width:560px) { .illustrated-link .game-portrait,.illustrated-link .blueprint-art { width:32px; height:32px; } .map-sample,.lab-skin-sample { flex:1 1 100%; } }
+
+.rail nav a .ico { font-size:18px; }
+.note .mod-art,.muted .mod-art { width:28px; height:28px; vertical-align:middle; }
+.rank-visual { display:inline-flex; flex-direction:column; align-items:center; vertical-align:middle; gap:2px; margin-right:6px; }
+.guide-rank-stars { display:block; flex:none; height:14px; width:calc(var(--rank-count) * 14px); background:var(--rank-sheet) 0 calc(var(--rank-row) * -14px) / 70px 84px no-repeat; image-rendering:pixelated; }
+@media(max-width:800px) { .rail nav a .ico { font-size:15px; } }

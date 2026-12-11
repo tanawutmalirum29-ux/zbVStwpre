@@ -2,14 +2,13 @@ import { waveDetails, statsAt, limitNumber } from "./game.js";
 import {
   esc,
   fmt,
-  cash,
   icon,
   option,
   waveLink,
   title,
   info,
   portrait,
-  unitLink, gameIcon, imageArt, blueprintArt, moduleArt, rewardArt, skinGallery,
+  unitLink, gameIcon, imageArt, blueprintArt, moduleArt, rewardArt, skinGallery, rankArt,
 } from "./view.js";
 
 const waveForm = (
@@ -202,25 +201,25 @@ export function waves(g, wave, mode) {
   const notes = [];
   if (d.mission)
     notes.push(
-      d.mission.description,
+      esc(d.mission.description),
       "โหมดท้าทายให้เหรียญจากศัตรูและรางวัลผ่านเลเวล พิมพ์เขียวดรอปในแคมเปญ",
     );
   else {
     if (d.milestone?.tower)
       notes.push(
         "ป้อมเสบียง " +
-          g.towerName(d.milestone.tower) +
+          unitLink(g,"tower",d.milestone.tower) +
           (d.milestone.tower === "sharpshooter1"
             ? " หากยังขาดป้อมยิงอากาศระยะไกล"
             : ""),
       );
     if (g.HEALER_SUPPLY_MILESTONES.includes(wave))
-      notes.push("ผ่านครั้งแรกได้รับ " + g.towerName("healer") + " 1 ตัว");
+      notes.push("ผ่านครั้งแรกได้รับ " + unitLink(g,"tower","healer") + " 1 ตัว");
     if (d.repeat?.repeatDiamonds)
-      notes.push("ผ่านบอสซ้ำ " + d.repeat.repeatDiamonds + " เพชร");
+      notes.push("ผ่านบอสซ้ำ " + rewardArt(g,{diamonds:d.repeat.repeatDiamonds}));
     if (wave % 10 === 0)
       notes.push(
-        "ชิ้นส่วนโมดูล " +
+        moduleArt(g,"parts") + " ชิ้นส่วนโมดูล " +
           g.MODULE_COST.firstBoss +
           " ชิ้นเมื่อผ่านครั้งแรก / " +
           g.MODULE_COST.repeatBoss +
@@ -247,7 +246,7 @@ export function waves(g, wave, mode) {
     waveForm(wave, modeOptions(g, mode)) +
     `<div class="wave-head"><h2>ด่าน ${fmt(wave)} <small>${d.mission ? esc(d.mission.name) : "แคมเปญ"}</small></h2><div class="stepper">${wave > 1 ? '<a aria-label="ด่านก่อนหน้า" href="' + path.replace("/" + wave + "/", "/" + (wave - 1) + "/") + '">←</a>' : ""}${wave < 99999 ? '<a aria-label="ด่านถัดไป" href="#waves/' + (wave + 1) + "/" + mode + '">→</a>' : ""}</div></div>
     <div class="stats">${info("ศัตรูทั้งหมด", fmt(d.count) + " ตัว", gameIcon(g,"skull"))}${info("ชนิดศัตรู", d.roster.length + " ชนิด", gameIcon(g,"target"))}<div class="stat"><small>${gameIcon(g,"gift")} รางวัลผ่านด่าน</small><strong>${reward}</strong></div></div>
-    ${notes.length ? '<p class="note">' + notes.map(esc).join(" · ") + "</p>" : ""}
+    ${notes.length ? '<p class="note">' + notes.join(" · ") + "</p>" : ""}
     ${rows(["ศัตรู", "จำนวน", "HP", "ดาเมจ", "เกราะ", "เหรียญ/ตัว¹", "พิมพ์เขียว/ตัว"], groups)}<p class="caption">¹ ช่วงเหรียญก่อนโบนัส Prestige</p>
     <div class="next-box"><div><h3>หลังด่านนี้</h3><p>${!d.mission && nextNames.length ? "พบครั้งแรกในด่าน " + waveLink(next) + " · " + nextNames.join(" ") : "ดูชุดศัตรูและรางวัลของด่านถัดไป"}</p></div><a class="primary" href="#lab/${wave}/${mode}">ทดลองทีมด่านนี้ ${icon("arrow")}</a></div>`
   );
@@ -275,7 +274,7 @@ export function rewards(g) {
       "รางวัลและภารกิจ",
       "ตรวจเงื่อนไขรับไอเทม รางวัลรายวัน และความก้าวหน้าของผู้เล่น",
     ) +
-    '<h2>โมดูลป้อม</h2><p class="muted">ผ่านบอสแคมเปญเพื่อรับชิ้นส่วน · สร้างด้วย ' +
+    '<h2>โมดูลป้อม</h2><p class="muted reward-art">' + moduleArt(g,"parts") + ' ผ่านบอสแคมเปญเพื่อรับชิ้นส่วน · สร้างด้วย ' +
     g.MODULE_COST.craft +
     " ชิ้น / แยกได้ " +
     g.MODULE_COST.salvage +
@@ -320,7 +319,7 @@ export function rewards(g) {
         .map(
           (r) =>
             "<tr><td>" +
-            imageArt(g.root + "assets/art/ranks/" + r.insignia + ".png", "rank-art") + " " + esc(r.label) +
+            rankArt(g,r) + " " + esc(r.label) +
             "</td><td>" +
             fmt(r.requiredExp) +
             "</td></tr>",

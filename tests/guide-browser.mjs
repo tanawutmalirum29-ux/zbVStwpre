@@ -118,6 +118,14 @@ try {
   assert.ok((await page.locator(".days .i-coin").count()) > 0);
   await page.locator('summary').filter({hasText:"ยศผู้เล่น"}).click();
   await page.locator(".rank-art").first().evaluate(async img => { img.loading="eager"; await img.decode(); });
+  assert.ok((await page.locator(".guide-rank-stars").count()) > 0);
+  assert.match(await page.locator(".guide-rank-stars").first().evaluate(el => getComputedStyle(el).backgroundImage), /rank-stars\.png/);
+  await navigate("enemies");
+  await page.waitForFunction(() => {
+    const cards = [...document.querySelectorAll(".unit-card canvas")];
+    return cards.length > 0 && cards.every(c => c.dataset.artState === "ready");
+  });
+  await page.screenshot({path:".qa-browser/guide-enemies.png"});
   await page.goto(base + "/#lab/60/campaign");
   await waitForNav("lab");
   await page.waitForSelector("#lab-form");
@@ -224,6 +232,14 @@ try {
   await navigate("home");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: ".qa-browser/guide-mobile.png" });
+  for (const width of [390,768]) {
+    await page.setViewportSize({width,height:844});
+    for (const id of ["waves","towers","enemies","drops","rewards","lab","home"]) {
+      await navigate(id);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,id+" overflows at "+width);
+      if (id === "lab") await page.screenshot({path:".qa-browser/guide-lab-"+width+".png"});
+    }
+  }
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
