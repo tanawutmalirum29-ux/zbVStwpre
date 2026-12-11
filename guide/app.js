@@ -1,5 +1,5 @@
 import { loadGame, validVersion, limitNumber } from "./game.js";
-import { icon, esc, sections } from "./view.js";
+import { icon, esc, sections, hydratePortraits } from "./view.js";
 import {
   home,
   catalog,
@@ -80,6 +80,7 @@ function render() {
   else if (page === "rewards") main.innerHTML = rewards(g);
   else if (page === "lab") main.innerHTML = labPage(g, lab);
   else main.innerHTML = catalog(g, page, page === "search" ? query : "");
+  hydratePortraits(g, main);
   document.body.dataset.ready = "ready";
   previousHash = location.hash;
 }
@@ -95,6 +96,14 @@ function setVersion(state, text, hint) {
 function useGame(next) {
   const old = lab;
   g = next;
+  let gameCSS = document.getElementById("guide-game-icons");
+  if (!gameCSS) {
+    gameCSS = document.createElement("link");
+    gameCSS.id = "guide-game-icons";
+    gameCSS.rel = "stylesheet";
+    document.head.append(gameCSS);
+  }
+  gameCSS.href = g.root + "assets/icons.css";
   lab = newLab(g);
   if (old) {
     for (const key of ["wave", "coins", "diamonds", "parts", "sheets"])
@@ -266,6 +275,7 @@ function showDetail(kind, id, level = 1) {
     return;
   profile = { kind, id };
   $("detail-content").innerHTML = detail(g, kind, id, level);
+  hydratePortraits(g, $("detail-content"));
   if (!dialog.open) dialog.showModal();
 }
 document.addEventListener("click", (event) => {
@@ -304,23 +314,17 @@ document.addEventListener("submit", (event) => {
     location.hash = "search/" + encodeURIComponent(values.get("q").trim());
 });
 document.addEventListener("input", (event) => {
-  if (event.target.id === "filter")
-    $("results").innerHTML = catalogResults(
-      g,
-      route.page,
-      event.target.value,
-      $("kind-filter")?.value,
-    );
+  if (event.target.id === "filter") {
+    $("results").innerHTML = catalogResults(g, route.page, event.target.value, $("kind-filter")?.value);
+    hydratePortraits(g, $("results"));
+  }
 });
 document.addEventListener("change", (event) => {
   const input = event.target;
-  if (input.id === "kind-filter")
-    $("results").innerHTML = catalogResults(
-      g,
-      route.page,
-      $("filter").value,
-      input.value,
-    );
+  if (input.id === "kind-filter") {
+    $("results").innerHTML = catalogResults(g, route.page, $("filter").value, input.value);
+    hydratePortraits(g, $("results"));
+  }
   if (input.id === "tower-level")
     showDetail(profile.kind, profile.id, input.value);
   if (input.closest("#lab-form") && changeLab(g, lab, input)) render();

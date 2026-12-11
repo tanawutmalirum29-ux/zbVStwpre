@@ -9,7 +9,7 @@ import {
   title,
   info,
   portrait,
-  unitLink,
+  unitLink, gameIcon, imageArt, blueprintArt, moduleArt, rewardArt, skinGallery,
 } from "./view.js";
 
 const waveForm = (
@@ -27,11 +27,7 @@ export function home(g) {
       "ป้อมปืน",
       g.towerIds.length,
       "ชนิดและร่างอีโว",
-      g.blueprintArt(
-        g.BLUEPRINTS.glacial_core
-          ? "glacial_core"
-          : Object.keys(g.BLUEPRINTS)[0],
-      ),
+      null,
     ],
     ["enemies", "ศัตรู", g.enemyIds.length, "ชนิดในสนาม"],
     [
@@ -47,7 +43,7 @@ export function home(g) {
     <section class="hero" style="--cover:url('${g.root}assets/art/outpost.webp')"><div class="hero-copy"><div class="hero-label">${icon("waves")} สำรวจด่าน</div>
     <h2>ด่านนี้เจออะไร?</h2><p>ดูศัตรู บอส ของดรอป และสิ่งที่จะปลดล็อกต่อไป</p>${waveForm()}</div></section>
     <div class="section-line"><h2>เปิดพจนานุกรม</h2><form class="quick-search" data-search-form>${icon("search")}<input name="q" type="search" aria-label="ค้นหาทุกหมวด" placeholder="ค้นชื่อป้อม ศัตรู หรือไอเทม"><button aria-label="ค้นหา">↵</button></form></div>
-    <div class="categories">${links.map(([key, name, count, unit, art]) => `<a class="category" href="#${key}"><div class="category-art ${key}">${art ? '<img alt="" src="' + esc(art) + '">' : portrait(g, "enemy", g.ENEMY_BASE.boss_ground ? "boss_ground" : g.enemyIds[0])}</div><div><h3>${name}</h3><p><b>${count}</b> ${unit}</p></div><span>${icon("right")}</span></a>`).join("")}</div>
+    <div class="categories">${links.map(([key, name, count, unit, art]) => `<a class="category" href="#${key}"><div class="category-art ${key}">${art ? '<img alt="" src="' + esc(art) + '">' : key === "towers" ? portrait(g, "tower", g.towerIds[0]) : portrait(g, "enemy", g.ENEMY_BASE.boss_ground ? "boss_ground" : g.enemyIds[0])}</div><div><h3>${name}</h3><p><b>${count}</b> ${unit}</p></div><span>${icon("right")}</span></a>`).join("")}</div>
     <a class="lab-banner" href="#lab"><span class="lab-symbol">${icon("lab")}</span><span><strong>สนามทดสอบแอดมิน</strong><small>เลือกโหมด จัดทีม ปรับเลเวล แล้วลงเล่นด้วยเซฟทดลอง</small></span>${icon("arrow")}</a>`;
 }
 
@@ -81,7 +77,7 @@ export function card(g, kind, id) {
 const rows = (headers, body) =>
   `<div class="table-wrap"><table><thead><tr>${headers.map((h) => '<th scope="col">' + esc(h) + "</th>").join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 const dropRow = (g, id, source) =>
-  `<tr><td>${unitLink(g, "tower", id)}</td><td>${unitLink(g, "enemy", source.enemy)}</td><td>${waveLink(source.from)} <small>${esc(g.sourceSchedule(source))}</small></td><td class="num">${fmt(source.percent)}%</td></tr>`;
+  `<tr><td>${unitLink(g, "tower", id, true)}</td><td>${unitLink(g, "enemy", source.enemy)}</td><td>${waveLink(source.from)} <small>${esc(g.sourceSchedule(source))}</small></td><td class="num">${fmt(source.percent)}%</td></tr>`;
 
 export function catalog(g, page, q = "", filter = "") {
   const labels = {
@@ -195,14 +191,14 @@ export function waves(g, wave, mode) {
   const groups = d.roster
     .map(
       (z) =>
-        `<tr><td><span class="unit-cell">${portrait(g, "enemy", z.key)}<span>${unitLink(g, "enemy", z.key)}<small>${z.isBoss ? "บอส" : enemyType(z)}${!d.mission && g.SCOUT_WAVES[wave]?.key === z.key ? " · หน่วยลาดตระเวน" : ""}${z.spawnAt != null ? " · วินาทีที่ " + fmt(z.spawnAt) : ""}</small></span></span></td><td>${fmt(z.count)}</td><td>${fmt(z.hp)}</td><td>${fmt(z.damage)}</td><td>${fmt(z.armor || 0)}</td><td>${fmt(z.coins[0])}–${fmt(z.coins[1])}</td><td>${z.drops.map((s) => unitLink(g, "tower", s.type) + " " + fmt(s.percent) + "%").join(" · ") || "—"}</td></tr>`,
+        `<tr><td><span class="unit-cell"><span>${unitLink(g, "enemy", z.key)}<small>${z.isBoss ? "บอส" : enemyType(z)}${!d.mission && g.SCOUT_WAVES[wave]?.key === z.key ? " · หน่วยลาดตระเวน" : ""}${z.spawnAt != null ? " · วินาทีที่ " + fmt(z.spawnAt) : ""}</small></span></span></td><td>${fmt(z.count)}</td><td>${fmt(z.hp)}</td><td>${fmt(z.damage)}</td><td>${fmt(z.armor || 0)}</td><td><span class="reward-art">${gameIcon(g,d.mission?"challenge-coin":"coin")} ${fmt(z.coins[0])}–${fmt(z.coins[1])}</span></td><td>${z.drops.map((s) => '<span class="drop-item">' + unitLink(g, "tower", s.type, true) + " " + fmt(s.percent) + "%</span>").join("") || "—"}</td></tr>`,
     )
     .join("");
   const reward = d.mission
-    ? cash({ money: d.mission.rewardMoney, diamonds: d.mission.rewardDiamonds })
+    ? rewardArt(g, { money: d.mission.rewardMoney, diamonds: d.mission.rewardDiamonds }, true)
     : d.milestone
-      ? cash({ money: d.milestone.gold, diamonds: d.milestone.firstDiamonds })
-      : "เหรียญและพิมพ์เขียวจากศัตรู";
+      ? rewardArt(g, { money: d.milestone.gold, diamonds: d.milestone.firstDiamonds })
+      : gameIcon(g,"coin") + " เหรียญและพิมพ์เขียวจากศัตรู";
   const notes = [];
   if (d.mission)
     notes.push(
@@ -235,10 +231,10 @@ export function waves(g, wave, mode) {
     ? [
         ...g.enemyIds
           .filter((id) => g.firstSeen[id] === next)
-          .map((id) => g.ENEMY_BASE[id].name),
+          .map((id) => unitLink(g,"enemy",id)),
         ...Object.keys(g.BLUEPRINTS)
           .filter((id) => g.BLUEPRINTS[id].firstWave === next)
-          .map((id) => "พิมพ์เขียว " + g.towerName(id)),
+          .map((id) => unitLink(g,"tower",id,true)),
       ]
     : [];
   const path = "#waves/" + wave + "/" + mode;
@@ -250,10 +246,10 @@ export function waves(g, wave, mode) {
     ) +
     waveForm(wave, modeOptions(g, mode)) +
     `<div class="wave-head"><h2>ด่าน ${fmt(wave)} <small>${d.mission ? esc(d.mission.name) : "แคมเปญ"}</small></h2><div class="stepper">${wave > 1 ? '<a aria-label="ด่านก่อนหน้า" href="' + path.replace("/" + wave + "/", "/" + (wave - 1) + "/") + '">←</a>' : ""}${wave < 99999 ? '<a aria-label="ด่านถัดไป" href="#waves/' + (wave + 1) + "/" + mode + '">→</a>' : ""}</div></div>
-    <div class="stats">${info("ศัตรูทั้งหมด", fmt(d.count) + " ตัว")}${info("ชนิดศัตรู", d.roster.length + " ชนิด")}${info("รางวัลผ่านด่าน", reward)}</div>
+    <div class="stats">${info("ศัตรูทั้งหมด", fmt(d.count) + " ตัว", gameIcon(g,"skull"))}${info("ชนิดศัตรู", d.roster.length + " ชนิด", gameIcon(g,"target"))}<div class="stat"><small>${gameIcon(g,"gift")} รางวัลผ่านด่าน</small><strong>${reward}</strong></div></div>
     ${notes.length ? '<p class="note">' + notes.map(esc).join(" · ") + "</p>" : ""}
     ${rows(["ศัตรู", "จำนวน", "HP", "ดาเมจ", "เกราะ", "เหรียญ/ตัว¹", "พิมพ์เขียว/ตัว"], groups)}<p class="caption">¹ ช่วงเหรียญก่อนโบนัส Prestige</p>
-    <div class="next-box"><div><h3>หลังด่านนี้</h3><p>${!d.mission && nextNames.length ? "พบครั้งแรกในด่าน " + waveLink(next) + " · " + nextNames.map(esc).join(", ") : "ดูชุดศัตรูและรางวัลของด่านถัดไป"}</p></div><a class="primary" href="#lab/${wave}/${mode}">ทดลองทีมด่านนี้ ${icon("arrow")}</a></div>`
+    <div class="next-box"><div><h3>หลังด่านนี้</h3><p>${!d.mission && nextNames.length ? "พบครั้งแรกในด่าน " + waveLink(next) + " · " + nextNames.join(" ") : "ดูชุดศัตรูและรางวัลของด่านถัดไป"}</p></div><a class="primary" href="#lab/${wave}/${mode}">ทดลองทีมด่านนี้ ${icon("arrow")}</a></div>`
   );
 }
 
@@ -263,7 +259,7 @@ function moduleCards(g, entries) {
     entries
       .map(
         ([id, m]) =>
-          `<div class="unit-card"><img class="mod-art" alt="" src="${g.root}assets/art/modules/${esc(id)}.webp"><span><b>${esc(m.name)}</b><small>${esc(m.effect)}</small></span></div>`,
+          `<div class="unit-card">${moduleArt(g,id)}<span><b>${esc(m.name)}</b><small>${esc(m.effect)}</small></span></div>`,
       )
       .join("") +
     "</div>"
@@ -271,7 +267,7 @@ function moduleCards(g, entries) {
 }
 export function rewards(g) {
   const groups = (name, arr) =>
-    `<details class="fold"><summary>${name} <span>${arr.length}</span></summary>${rows(["ชื่อ", "เงื่อนไข", "รางวัล"], arr.map((x) => "<tr><td>" + esc(x.name) + "</td><td>" + esc(x.desc) + "</td><td>" + esc(cash(x.reward)) + "</td></tr>").join(""))}</details>`;
+    `<details class="fold"><summary>${name} <span>${arr.length}</span></summary>${rows(["ชื่อ", "เงื่อนไข", "รางวัล"], arr.map((x) => "<tr><td>" + gameIcon(g, ({kill:"skull",wave:"rank",craft:"turret",money:"coin",boss:"heavy"})[x.type] || "trophy") + " " + esc(x.name) + "</td><td>" + esc(x.desc) + "</td><td>" + rewardArt(g,x.reward) + "</td></tr>").join(""))}</details>`;
   const ranks = g.getPlayerRankCatalog({ level: 1, exp: 0 });
   return (
     title(
@@ -292,7 +288,7 @@ export function rewards(g) {
         return (
           '<a class="mission" href="#waves/1/' +
           esc(id) +
-          '"><b>' +
+          '"><span class="mission-unit">' + portrait(g,"enemy",m.specialist) + '</span><b>' +
           esc(m.name) +
           "</b><small>" +
           esc(m.description) +
@@ -309,7 +305,7 @@ export function rewards(g) {
         "<div><small>วันที่ " +
         r.day +
         "</small><b>" +
-        esc(cash(r)) +
+        rewardArt(g,r) +
         "</b></div>",
     ).join("") +
     "</div></details>" +
@@ -324,7 +320,7 @@ export function rewards(g) {
         .map(
           (r) =>
             "<tr><td>" +
-            esc(r.label) +
+            imageArt(g.root + "assets/art/ranks/" + r.insignia + ".png", "rank-art") + " " + esc(r.label) +
             "</td><td>" +
             fmt(r.requiredExp) +
             "</td></tr>",
@@ -347,9 +343,9 @@ export function detail(g, kind, id, level = 1) {
     const special = g.specialDescription(id, level, stats.damage);
     return `<div class="detail-heading"><span class="tile tower">${portrait(g, kind, id)}</span><div><small>TOWER / ${esc(id)}</small><h2>${esc(g.towerName(id))}</h2></div></div><p>${esc(g.roleInfo(id).join(" · "))}</p>
     <label class="level">เลเวลป้อม <input id="tower-level" type="number" min="1" max="${g.cap(id)}" value="${level}"> / ${g.cap(id)}</label>
-    <div class="stats">${info("HP", fmt(stats.maxHp))}${info(power.label, power.value)}${info("ระยะ", fmt(stats.range))}${info("คูลดาวน์", fmt(stats.cooldownMax) + " วิ")}${info("เป้าหมาย", g.targetLabel[cfg.target])}${info("อัปเลเวลถัดไป", level === g.cap(id) ? "เต็มแล้ว" : fmt(g.upgradePrice(id, level)) + " เหรียญ")}</div>
+    <div class="stats">${info("HP", fmt(stats.maxHp), gameIcon(g,"heart"))}${info(power.label, power.value, gameIcon(g,power.symbol))}${info("ระยะ", fmt(stats.range), gameIcon(g,"range"))}${info("คูลดาวน์", fmt(stats.cooldownMax) + " วิ", gameIcon(g,"timer"))}${info("เป้าหมาย", g.targetLabel[cfg.target], gameIcon(g,"target"))}${info("อัปเลเวลถัดไป", level === g.cap(id) ? "เต็มแล้ว" : fmt(g.upgradePrice(id, level)) + " เหรียญ",gameIcon(g,"coin"))}</div>
     ${special ? '<p class="note">' + esc(special) + "</p>" : ""}${evo ? "<h3>อีโวถัดไป</h3><p>" + unitLink(g, kind, evo.next) + " · ใช้ " + fmt(evo.need) + " ตัว</p>" : ""}
-    ${id !== base ? "<h3>สร้างจากร่างพื้นฐาน</h3>" + unitLink(g, kind, base) : recipe ? "<h3>สร้างจากพิมพ์เขียว</h3><p>" + fmt(recipe.sheets) + " แผ่น · " + fmt(recipe.diamonds) + " เพชร · " + esc(g.BLUEPRINT_TIERS[recipe.tier]) + "</p>" + rows(["ศัตรูที่ทิ้ง", "ด่านที่มีสิทธิ์", "โอกาส/ตัว"], recipe.sources.map((s) => "<tr><td>" + unitLink(g, "enemy", s.enemy) + "</td><td>" + waveLink(s.from) + "<small>" + esc(g.sourceSchedule(s)) + "</small></td><td>" + fmt(s.percent) + "%</td></tr>").join("")) : ""}`;
+    ${id !== base ? "<h3>สร้างจากร่างพื้นฐาน</h3>" + unitLink(g, kind, base) : recipe ? "<h3>สร้างจากพิมพ์เขียว</h3><p class='blueprint-recipe'>" + blueprintArt(g,base) + fmt(recipe.sheets) + " แผ่น · " + gameIcon(g,"gem") + fmt(recipe.diamonds) + " เพชร · " + esc(g.BLUEPRINT_TIERS[recipe.tier]) + "</p>" + rows(["ศัตรูที่ทิ้ง", "ด่านที่มีสิทธิ์", "โอกาส/ตัว"], recipe.sources.map((s) => "<tr><td>" + unitLink(g, "enemy", s.enemy) + "</td><td>" + waveLink(s.from) + "<small>" + esc(g.sourceSchedule(s)) + "</small></td><td>" + fmt(s.percent) + "%</td></tr>").join("")) : ""}${skinGallery(g,kind,id)}`;
   }
   const enemy = g.ENEMY_BASE[id],
     first = g.firstSeen[id] || enemy.unlockWave,
@@ -376,7 +372,7 @@ export function detail(g, kind, id, level = 1) {
           " วินาที"
         : "";
   return `<div class="detail-heading"><span class="tile enemy">${portrait(g, kind, id)}</span><div><small>ENEMY / ${esc(id)}</small><h2>${esc(enemy.name)}</h2></div></div><p>${enemyType(enemy)} · พบครั้งแรก ${waveLink(first)} · ปลดล็อกตามตารางหลัก ${waveLink(enemy.unlockWave)}</p>
-    <div class="stats">${info("HP ที่พบครั้งแรก", fmt(group?.hp || enemy.baseHp))}${info("ระยะโจมตี", fmt(attack.range))}${info("คูลดาวน์", fmt(attack.cooldown) + " วิ")}</div>
+    <div class="stats">${info("HP ที่พบครั้งแรก", fmt(group?.hp || enemy.baseHp),gameIcon(g,"heart"))}${info("ระยะโจมตี", fmt(attack.range),gameIcon(g,"range"))}${info("คูลดาวน์", fmt(attack.cooldown) + " วิ",gameIcon(g,"timer"))}</div>
     ${ability ? '<p class="note">' + esc(ability) + "</p>" : ""}<h3>พิมพ์เขียวที่ดรอป</h3>${sources.length ? rows(["พิมพ์เขียว", "ศัตรู", "ด่าน", "โอกาส"], sources.join("")) : "<p>ไม่มีพิมพ์เขียวในตารางของเกม</p>"}
-    <a class="primary" href="#lab/${first}/campaign">ทดสอบด่านที่พบครั้งแรก ${icon("arrow")}</a>`;
+    ${skinGallery(g,kind,id)}<a class="primary" href="#lab/${first}/campaign">ทดสอบด่านที่พบครั้งแรก ${icon("arrow")}</a>`;
 }

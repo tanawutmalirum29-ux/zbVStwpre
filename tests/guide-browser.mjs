@@ -83,12 +83,20 @@ try {
       );
   }
   await navigate("towers");
+  await page.waitForFunction(() => [...document.querySelectorAll(".unit-card canvas")].every(c => c.dataset.artState === "ready"));
+  assert.equal(await page.locator(".unit-card canvas[data-art-state=ready]").count(), Object.keys(TOWER_TYPES).length);
+  assert.notEqual(
+    await page.locator('[data-tower=normal] canvas').evaluate(c => c.toDataURL()),
+    await page.locator('[data-tower=normal_evo1] canvas').evaluate(c => c.toDataURL()),
+    "Evolution must not reuse base artwork",
+  );
   assert.equal(
     await page.locator(".unit-card").count(),
     Object.keys(TOWER_TYPES).length,
   );
   await page.locator("#filter").fill("glacial");
   await page.locator("[data-tower=glacial_core]").first().click();
+  await page.waitForSelector('dialog .skin-sample canvas[data-art-state=ready][data-skin=Songkran]');
   const hp = await page.locator("dialog .stat strong").first().textContent();
   await page.locator("#tower-level").fill("2");
   await page.locator("#tower-level").press("Tab");
@@ -100,11 +108,16 @@ try {
   await navigate("drops");
   await page.locator("#filter").fill("brute_ground");
   assert.ok((await page.locator("tbody tr").count()) > 0);
+  await page.locator("tbody .blueprint-art").first().evaluate(async img => { img.loading="eager"; await img.decode(); });
+  await page.waitForSelector('tbody canvas[data-art-state=ready]');
   await page.locator("tbody [data-enemy=brute_ground]").first().click();
   assert.match(await page.locator("dialog").innerText(), /บ่อพิษ/);
   await page.locator("#close-detail").click();
   await navigate("rewards");
   assert.ok((await page.locator(".mission").count()) > 0);
+  assert.ok((await page.locator(".days .i-coin").count()) > 0);
+  await page.locator('summary').filter({hasText:"ยศผู้เล่น"}).click();
+  await page.locator(".rank-art").first().evaluate(async img => { img.loading="eager"; await img.decode(); });
   await page.goto(base + "/#lab/60/campaign");
   await waitForNav("lab");
   await page.waitForSelector("#lab-form");
@@ -115,6 +128,10 @@ try {
   await page.locator("[data-slot=utility]").selectOption("optics");
   await page.locator("[data-field=skin]").selectOption("Songkran");
   await page.locator("[data-field=map]").selectOption("Songkran");
+  await page.waitForSelector('[data-position="0"] canvas[data-skin=Songkran][data-art-state=ready]');
+  await page.locator(".map-art").evaluate(async img => { img.loading="eager"; await img.decode(); });
+  assert.match(await page.locator(".map-art").getAttribute("src"), /battlefield-songkran\.webp$/);
+  assert.ok((await page.locator('[data-position="0"] .mod-art').count()) > 0);
   await page.locator("[data-field=coins]").fill("4567");
   await page.locator("[data-field=sheets]").fill("12");
   async function launch() {
@@ -261,6 +278,8 @@ try {
     await page.evaluate(() => localStorage.getItem("tvz_local_player")),
     "sentinel-original-save",
   );
+  await page.waitForFunction(() => [...document.querySelectorAll(".unit-card canvas")].every(c => c.dataset.artState === "ready"));
+  await page.unrouteAll({ behavior: "wait" });
   assert.deepEqual(problems, []);
   console.log(
     "Live guide, all three arena modes, isolated save, responsive view and revision change passed.",
