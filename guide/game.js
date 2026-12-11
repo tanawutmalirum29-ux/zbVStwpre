@@ -68,7 +68,15 @@ export async function loadGame(version) {
   let progression = {verified:false,gates:[],starter:null,prestige:null};
   try {
     const res = await fetch(root + "scr/systems/api.js", {signal:AbortSignal.timeout(10000)});
-    if (res.ok) progression = readCampaignContract(await res.text(), api);
+    if (res.ok) {
+      const source = await res.text();
+      let teamsSource = "";
+      if (/\ballMembers\(row\)/.test(source)) {
+        const teams = await fetch(root + "scr/systems/savedTeams.js", {signal:AbortSignal.timeout(10000)});
+        if (teams.ok) teamsSource = await teams.text();
+      }
+      progression = readCampaignContract(source, api, teamsSource);
+    }
   } catch { /* Public game data remains available if private rules cannot be verified. */ }
   return {
     ...api,
