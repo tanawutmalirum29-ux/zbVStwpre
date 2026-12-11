@@ -352,7 +352,13 @@ try {
       localStorage.removeItem(key);
       const starter=await api.getState();
       const seed=JSON.parse(localStorage.getItem(key));
-      const set=(patch)=>localStorage.setItem(key,JSON.stringify({...structuredClone(seed),...patch}));
+      // A native commit is stamped with a monotonically increasing revision.
+      // Import a fresh unversioned scenario instead of replaying a stale stamp.
+      const set=(patch)=>{
+        const row={...structuredClone(seed),...patch};
+        delete row._campaignRevision;
+        localStorage.setItem(key,JSON.stringify(row));
+      };
       const reach=[];
       for(const grant of g.progression.gates.filter(x=>x.timing==="reach")) {
         set({wave:grant.wave,best_wave:grant.wave,run_best_wave:grant.wave,tower_inventory:{normal:3}});
