@@ -46,6 +46,15 @@ try {
   });
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
+  // Hash navigation schedules a separate task. A completed click does not
+  // mean the new view has rendered yet; wait for its actual active marker.
+  async function waitForNav(id) {
+    await page.waitForSelector('a[data-nav="' + id + '"][aria-current="page"]');
+  }
+  async function navigate(id) {
+    await page.locator('a[data-nav="' + id + '"]').click();
+    await waitForNav(id);
+  }
   await mkdir(".qa-browser", { recursive: true });
   await page.goto(base);
   await page.waitForFunction((sha) => document.body.dataset.sha === sha, sha);
@@ -73,7 +82,7 @@ try {
         1,
       );
   }
-  await page.locator("a[data-nav=towers]").click();
+  await navigate("towers");
   assert.equal(
     await page.locator(".unit-card").count(),
     Object.keys(TOWER_TYPES).length,
@@ -88,15 +97,17 @@ try {
     hp,
   );
   await page.locator("#close-detail").click();
-  await page.locator("[data-nav=drops]").click();
+  await navigate("drops");
   await page.locator("#filter").fill("brute_ground");
   assert.ok((await page.locator("tbody tr").count()) > 0);
   await page.locator("tbody [data-enemy=brute_ground]").first().click();
   assert.match(await page.locator("dialog").innerText(), /บ่อพิษ/);
   await page.locator("#close-detail").click();
-  await page.locator("[data-nav=rewards]").click();
+  await navigate("rewards");
   assert.ok((await page.locator(".mission").count()) > 0);
   await page.goto(base + "/#lab/60/campaign");
+  await waitForNav("lab");
+  await page.waitForSelector("#lab-form");
   await page
     .locator('[data-position="0"] [data-slot=type]')
     .selectOption("glacial_core");
@@ -123,6 +134,16 @@ try {
     );
     return page.frames().find((f) => f.parentFrame() === page.mainFrame());
   }
+  // A failed upstream HTML request must stop loading and allow a clean retry.
+  const arenaURL = base + "/upstream/" + sha + "/index.html";
+  await page.route(arenaURL, (route) =>
+    route.fulfill({ status: 503, body: "unavailable" }),
+  );
+  await page.locator("#lab-form button.primary").click();
+  await page.waitForSelector('#session[data-state="error"]');
+  assert.match(await page.locator("#run-state").innerText(), /โหลดหน้าสนาม/);
+  await page.locator("[data-end-run]").click();
+  await page.unroute(arenaURL);
   let frame = await launch();
   assert.equal(await frame.locator("#wave").textContent(), "60");
   const seeded = await frame.evaluate(() =>
@@ -172,7 +193,7 @@ try {
     assert.equal(live.money, getChallengeDefinition(mode, 10).startingMoney);
     await page.locator("[data-end-run]").click();
   }
-  await page.locator("[data-nav=home]").click();
+  await navigate("home");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: ".qa-browser/guide-mobile.png" });
   assert.equal(
@@ -216,7 +237,7 @@ try {
     document.dispatchEvent(new Event("visibilitychange")),
   );
   await page.waitForFunction((sha) => document.body.dataset.sha === sha, next);
-  await page.locator("[data-nav=towers]").click();
+  await navigate("towers");
   assert.equal(
     await page.locator("[data-tower=normal] b").textContent(),
     "Live revision tower",

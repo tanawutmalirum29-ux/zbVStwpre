@@ -153,6 +153,9 @@ async function sync() {
       }
       pending = null;
       useGame(next);
+    } else {
+      // A newer candidate may have been superseded or reverted upstream.
+      pending = null;
     }
     setVersion(
       "live",
@@ -162,6 +165,8 @@ async function sync() {
         " · เปิด commit ของเกม",
     );
   } catch (error) {
+    // Never promote an unverified candidate to "live" on closing the arena.
+    pending = null;
     if (!g) {
       try {
         const last = JSON.parse(localStorage.getItem(savedKey));
@@ -212,11 +217,17 @@ async function openRun() {
       g,
       structuredClone(lab),
       token,
-      controller.signal,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
     );
     if (run?.token === token) frame.srcdoc = html;
   } catch (error) {
-    if (run?.token === token) $("run-state").textContent = error.message;
+    if (run?.token === token) {
+      $("run-state").textContent =
+        error.name === "TimeoutError"
+          ? "โหลดหน้าสนามนานเกินไป ลองเปิดสนามอีกครั้ง"
+          : String(error.message || "เปิดสนามไม่ได้");
+      session.dataset.state = "error";
+    }
   }
 }
 function endRun() {
