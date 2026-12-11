@@ -27,17 +27,21 @@ jobs:
           test -s dist/catalog.json
           test -s dist/index.html
           test -s dist/game/assets/art/outpost-towers.webp
-      - name: Validate the current game main (including recently changed tower art)
-        env:
-          GAME_REF: main
-        run: |
-          npm run build
-          npm test
+      - uses: actions/checkout@v4
+        with:
+          repository: tanawutmalirum29-ux/ZombiesVsTowers
+          ref: main
+          path: .qa-game
+          persist-credentials: false
       - run: node --check bootstrap.js && node --check app.js && node --check arena.js && node --check legacy.js
       - name: Install browser for viewport and artwork regressions
         run: npx playwright install --with-deps chromium
       - name: Verify individual previews fit the screen and wait for current art
         run: npm run test:browser
+      - name: Exercise live data, isolated combat and changing main without a rebuild
+        env:
+          GUIDE_GAME_DIR: .qa-game
+        run: npm run test:guide
       - uses: actions/upload-artifact@v4
         if: always()
         with:

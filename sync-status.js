@@ -68,7 +68,7 @@ export function watchForUpdates(manifest,{node,capture=()=>({}),fetcher=globalTh
    }
    const status=sourceFailed?"unknown":freshnessState(manifest,latest);
    if(status==="current")show(status,"ตรงกับเกมหลัก","ตรวจล่าสุด "+new Date(lastSourceCheck).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"})+" · "+manifest.sha);
-   else if(status==="stale")show(status,"รออัปเดตตามเกมหลัก","เกมหลัก "+latest.sha.slice(0,12)+" · ตรวจและทดสอบอัตโนมัติทุก 15 นาที (คิวอาจล่าช้า)");
+   else if(status==="stale")show(status,"คลังภาพรุ่นที่บันทึก","เกมหลัก "+latest.sha.slice(0,12)+" · ดูข้อมูลรุ่นล่าสุดที่สารานุกรมภาคสนาม");
    else show(status,"ตรวจรุ่นล่าสุดไม่ได้","ตรวจ GitHub ไม่สำเร็จ จึงยังยืนยันว่าเป็นรุ่นล่าสุดไม่ได้");
   }catch{show("unknown","ตรวจรุ่นล่าสุดไม่ได้","ตรวจเว็บที่เผยแพร่ไม่สำเร็จ กำลังใช้ชุดภาพและข้อมูลรุ่นเดิม");}
   finally{busy=false;}

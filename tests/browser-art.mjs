@@ -197,8 +197,8 @@ export async function verifyCurrentArtwork({browser,base,output,catalog}){
  // and the app's scene/catalog restoration code after that navigation.
  const refreshed=await browser.newPage({viewport:{width:1280,height:720},reducedMotion:"reduce"});await mockUpstream(refreshed,catalog);
  const nextBuild="b".repeat(64),publication={...catalog,buildId:nextBuild,snapshotPath:`snapshots/${nextBuild}/`};let publish=false;
- await refreshed.route(`${base}/catalog.json`,route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(publish?publication:catalog)}));
- await refreshed.route(`${base}/snapshots/${nextBuild}/catalog.json`,route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(publication)}));
+ await refreshed.route(new URL("catalog.json",base).href,route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(publish?publication:catalog)}));
+ await refreshed.route(new URL(`snapshots/${nextBuild}/catalog.json`,base).href,route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(publication)}));
  refreshed.on("framenavigated",frame=>{if(frame===refreshed.mainFrame()&&frame.url().includes(`preview-build=${nextBuild.slice(0,16)}`))publish=false;});
  await ready(refreshed,base);await refreshed.waitForFunction(()=>document.querySelector("#syncStatus").dataset.state==="current");
  await refreshed.locator("#tower").selectOption("pulse_relay");

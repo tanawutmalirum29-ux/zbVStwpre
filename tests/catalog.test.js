@@ -138,7 +138,7 @@ test("all bundled game bytes and snapshot resources match the recorded source pr
     if (process.env.GAME_SOURCE_DIR) assert.deepEqual(await readFile(join(process.env.GAME_SOURCE_DIR, path)), bytes, path + " was copied without edits");
   }
   assert.equal(hash(JSON.stringify(manifest.integrity)), manifest.integrityHash);
-  const page = await readFile(join(dist, "index.html"), "utf8");
+  const page = await readFile(join(dist, "archive.html"), "utf8");
   for (const match of page.matchAll(/(?:href|src)=["']\.\/([^"']+)["']/g)) {
     assert.ok(match[1].startsWith(manifest.snapshotPath), match[1] + " is locked to this deployment");
     await access(join(dist, match[1]));

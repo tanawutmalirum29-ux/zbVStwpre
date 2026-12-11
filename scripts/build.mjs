@@ -39,7 +39,7 @@ try{
  await mkdir(join(staging,"game"),{recursive:true});
  // Preserve the tracked directory marker; never publish it as an asset.
  await writeFile(join(staging,".gitkeep"),"");
- await writeFile(join(staging,".assetsignore"),".gitkeep\n");
+ await writeFile(join(staging,".assetsignore"),".gitkeep\n_worker.js\n_routes.json\n");
  const tracked=new Set(git(["ls-files","-z"],src).split("\0").filter(Boolean));
  // Ignored local artifacts are not part of the recorded source commit.
  const gameFiles=new Set([...tracked].filter(p=>/^(?:scr|assets)\//.test(p)));
@@ -50,7 +50,7 @@ try{
   await mkdir(dirname(join(staging,"game",p)),{recursive:true});
   await cp(join(src,p),join(staging,"game",p));
  }
- const previewFiles=(await readdir(root,{withFileTypes:true})).filter(e=>e.isFile()&&(/\.(?:js|css)$/.test(e.name)||["index.html","404.html","_headers"].includes(e.name))).map(e=>e.name).sort();
+ const previewFiles=(await readdir(root,{withFileTypes:true})).filter(e=>e.isFile()&&(/\.(?:js|css)$/.test(e.name)||["index.html","archive.html","404.html","_headers"].includes(e.name))).map(e=>e.name).sort();
  for(const p of previewFiles)await cp(join(root,p),join(staging,p));
  // Discover files, but classify the catalog by the actual entry point and registries.
  // An image merely existing in assets/ is not evidence that the current game uses it.
@@ -111,8 +111,12 @@ try{
  const snapshot=join(staging,snapshotPath);
  await mkdir(snapshot,{recursive:true});
  for(const p of ["game",...previewFiles.filter(p=>!p.endsWith(".html")&&p!=="_headers"),...generatedFiles,"catalog.json"])await cp(join(staging,p),join(snapshot,p),{recursive:true});
- const page=(await readFile(join(staging,"index.html"),"utf8")).replace(/((?:src|href)=["'])\.\/([^"']+)(["'])/g,`$1./${snapshotPath}$2$3`);
- await writeFile(join(staging,"index.html"),page);
+ const page=(await readFile(join(staging,"archive.html"),"utf8")).replace(/((?:src|href)=["'])\.\/([^"']+)(["'])/g,`$1./${snapshotPath}$2$3`);
+ await writeFile(join(staging,"archive.html"),page);
+ await cp(join(root,"guide"),join(staging,"guide"),{recursive:true});
+ // Pages advanced mode uses the same handler as Workers Static Assets.
+ await cp(join(root,"worker/index.mjs"),join(staging,"_worker.js"));
+ await writeFile(join(staging,"_routes.json"),JSON.stringify({version:1,include:["/api/*","/upstream/*"],exclude:[]}));
  // Stage on the same filesystem and swap only after the complete contract passes.
  const next=join(root,".dist-next"),previous=join(root,".dist-previous");
  await rm(next,{recursive:true,force:true});await cp(staging,next,{recursive:true});
